@@ -229,3 +229,53 @@ fn schema_migration_is_idempotent_and_config_roundtrips() {
     let loaded = Config::load_or_default(&paths.config_path).expect("load cfg");
     assert_eq!(loaded, custom_cfg);
 }
+
+#[test]
+fn skips_empty_text_and_handles_checkpoint_busy_contention() {
+    let (_tmp, paths, mut writer, _reader) = setup();
+
+    assert_eq!(
+        writer
+            .insert_text("text/plain", "", 100)
+            .expect("empty text"),
+        InsertOutcome::SkippedEmpty
+    );
+
+    let canary = "busy_checkpoint_canary_xyz";
+    let InsertOutcome::Inserted(id) = writer
+        .insert_text("text/plain", canary, 100)
+        .expect("insert canary")
+    else {
+        panic!("expected Inserted");
+    };
+
+    // Hold an open read transaction on a second connection to force checkpoint busy=1
+    let reader_conn = rusqlite::Connection::open(&paths.db_path).expect("open blocking reader");
+    reader_conn.execute_batch("BEGIN;").expect("begin read tx");
+    let _: i64 = reader_conn
+        .query_row("SELECT COUNT(*) FROM items", [], |r| r.get(0))
+        .expect("read count");
+
+    assert!(writer.delete(id).expect("delete while reader busy"));
+    assert!(
+        !writer.checkpoint_truncate().expect("busy checkpoint"),
+        "expected checkpoint_truncate to return false while read tx is open"
+    );
+
+    reader_conn.execute_batch("COMMIT;").expect("end read tx");
+    assert!(
+        writer.checkpoint_truncate().expect("clear checkpoint"),
+        "expected checkpoint_truncate to succeed after read tx closes"
+    );
+
+    let wal_path = paths.data_dir.join("clipd.db-wal");
+    if wal_path.exists() {
+        let wal_bytes = std::fs::read(&wal_path).expect("read wal");
+        assert!(
+            !wal_bytes
+                .windows(canary.len())
+                .any(|w| w == canary.as_bytes()),
+            "canary still present in -wal after successful checkpoint"
+        );
+    }
+}

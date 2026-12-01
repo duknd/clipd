@@ -72,6 +72,29 @@ fn short_queries_and_special_characters_work_safely() {
 }
 
 #[test]
+fn short_query_finds_old_pinned_item_beyond_recent_500() {
+    let (_tmp, mut writer, reader) = setup();
+
+    let clipd_core::InsertOutcome::Inserted(pin_id) = writer
+        .insert_text("text/plain", "zv pinned ancient entry", 1)
+        .expect("insert pinned")
+    else {
+        panic!("expected Inserted");
+    };
+    writer.set_pinned(pin_id, true).expect("pin");
+
+    for i in 0..600 {
+        writer
+            .insert_text("text/plain", &format!("newer entry number {i}"), 100 + i)
+            .expect("insert newer");
+    }
+
+    let hits = search_items(&reader, "zv", 20, 0).expect("short query for pinned");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, pin_id);
+}
+
+#[test]
 fn benchmark_search_10k_and_50k_items_within_latency_budget() {
     let (_tmp, mut writer, reader) = setup();
 
@@ -115,5 +138,59 @@ fn benchmark_search_10k_and_50k_items_within_latency_budget() {
         elapsed_50k.as_millis() < 50,
         "50k search took {}ms (budget < 50ms)",
         elapsed_50k.as_millis()
+    );
+}
+
+// reason: release-only perf bench, timing không ổn định ở debug
+#[test]
+#[ignore]
+fn benchmark_50k_worst_case_release() {
+    let (_tmp, mut writer, reader) = setup();
+
+    for i in 0..50_000 {
+        writer
+            .insert_text(
+                "text/plain",
+                &format!("clipboard history entry number {i} sample payload"),
+                1_000 + i as i64,
+            )
+            .expect("insert 50k");
+    }
+
+    let median_ms = |mut f: Box<dyn FnMut()>| -> f64 {
+        let mut samples = Vec::with_capacity(10);
+        for _ in 0..10 {
+            let t = Instant::now();
+            f();
+            samples.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        samples.sort_by(|a, b| a.total_cmp(b));
+        (samples[4] + samples[5]) / 2.0
+    };
+
+    let list_ms = median_ms(Box::new(|| {
+        let res = reader.list_recent(50, 0).expect("list_recent");
+        assert_eq!(res.len(), 50);
+    }));
+    let short_ms = median_ms(Box::new(|| {
+        let res = search_items(&reader, "en", 50, 0).expect("short query");
+        assert_eq!(res.len(), 50);
+    }));
+    let broad_fts_ms = median_ms(Box::new(|| {
+        let res = search_items(&reader, "clipboard", 50, 0).expect("broad fts");
+        assert_eq!(res.len(), 50);
+    }));
+
+    println!(
+        "50k release medians: list_recent={list_ms:.2}ms, short_query={short_ms:.2}ms, broad_fts={broad_fts_ms:.2}ms"
+    );
+    assert!(list_ms < 5.0, "list_recent median {list_ms:.2}ms >= 5ms");
+    assert!(
+        short_ms < 20.0,
+        "short_query median {short_ms:.2}ms >= 20ms"
+    );
+    assert!(
+        broad_fts_ms < 50.0,
+        "broad_fts median {broad_fts_ms:.2}ms >= 50ms"
     );
 }

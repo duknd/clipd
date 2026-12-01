@@ -2,8 +2,10 @@
 
 //! Single-writer SQLite store and atomic media file management.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Component, Path};
 
 use log::warn;
@@ -27,8 +29,19 @@ impl StoreWriter {
     /// Open or initialize the database and enforce `0700`/`0600` permissions.
     pub fn open(paths: &AppPaths) -> Result<Self> {
         paths.ensure_dirs()?;
-        let conn = Connection::open(&paths.db_path)?;
-        init_schema(&conn)?;
+        if !paths.db_path.exists() {
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            opts.mode(0o600);
+            match opts.open(&paths.db_path) {
+                Ok(_) => {}
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
+                Err(err) => return Err(err.into()),
+            }
+        }
+        let mut conn = Connection::open(&paths.db_path)?;
+        init_schema(&mut conn)?;
         paths.enforce_db_permissions()?;
         Ok(Self {
             conn,
@@ -38,6 +51,9 @@ impl StoreWriter {
 
     /// Insert a text item, or bump `last_used_at` if an item with the same SHA-256 already exists.
     pub fn insert_text(&mut self, mime: &str, text: &str, now: i64) -> Result<InsertOutcome> {
+        if text.is_empty() {
+            return Ok(InsertOutcome::SkippedEmpty);
+        }
         if text.len() > MAX_TEXT_BYTES {
             warn!(
                 "skipping text item: {} bytes exceeds {} limit",
@@ -69,7 +85,6 @@ impl StoreWriter {
             ],
         )?;
         let id = self.conn.last_insert_rowid();
-        self.paths.enforce_db_permissions()?;
         Ok(InsertOutcome::Inserted(id))
     }
 
@@ -136,7 +151,6 @@ impl StoreWriter {
         }
 
         let id = self.conn.last_insert_rowid();
-        self.paths.enforce_db_permissions()?;
         Ok(InsertOutcome::Inserted(id))
     }
 
@@ -181,6 +195,9 @@ impl StoreWriter {
             img_path.as_deref(),
             thumb_path.as_deref(),
         );
+        if deleted > 0 {
+            let _ = self.checkpoint_truncate()?;
+        }
         Ok(deleted > 0)
     }
 
@@ -212,17 +229,23 @@ impl StoreWriter {
         }
 
         if deleted > 0 {
-            self.checkpoint_truncate()?;
+            let _ = self.checkpoint_truncate()?;
         }
         Ok(deleted)
     }
 
     /// Run `PRAGMA wal_checkpoint(TRUNCATE)` to scrub deleted pages from the WAL file.
-    pub fn checkpoint_truncate(&mut self) -> Result<()> {
-        self.conn
-            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+    /// Returns `true` if the checkpoint completed without busy contention, `false` otherwise.
+    pub fn checkpoint_truncate(&mut self) -> Result<bool> {
+        let busy: i64 = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
         self.paths.enforce_db_permissions()?;
-        Ok(())
+        if busy != 0 {
+            warn!("wal_checkpoint(TRUNCATE) busy={busy}; deleted pages remain in WAL until next checkpoint");
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     pub(crate) fn conn_mut(&mut self) -> &mut Connection {

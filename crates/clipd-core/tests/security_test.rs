@@ -51,6 +51,13 @@ fn directories_are_0700_and_files_are_0600() {
         assert_eq!(mode_of(&paths.db_path), 0o600, "db_path");
         assert_eq!(mode_of(&paths.config_path), 0o600, "config_path");
 
+        let wal_path = paths.data_dir.join("clipd.db-wal");
+        let shm_path = paths.data_dir.join("clipd.db-shm");
+        assert!(wal_path.exists(), "wal should exist while writer is open");
+        assert!(shm_path.exists(), "shm should exist while writer is open");
+        assert_eq!(mode_of(&wal_path), 0o600, "db-wal");
+        assert_eq!(mode_of(&shm_path), 0o600, "db-shm");
+
         for entry in std::fs::read_dir(&paths.img_dir).expect("read img_dir") {
             let entry = entry.expect("entry");
             assert_eq!(mode_of(&entry.path()), 0o600, "img file");
@@ -63,12 +70,13 @@ fn directories_are_0700_and_files_are_0600() {
 }
 
 #[test]
-fn deleted_item_is_scrubbed_from_fts_shadow_tables() {
+fn deleted_item_is_scrubbed_from_fts_shadow_tables_and_wal() {
     let tmp = TempDir::new().expect("tempdir");
     let paths = AppPaths::from_roots(&tmp.path().join("data"), &tmp.path().join("config"));
     let mut writer = StoreWriter::open(&paths).expect("open writer");
 
-    let secret = "topsecret_token_xyz987";
+    // Distinct characters so trigrams do not share prefixes in FTS5 leaves.
+    let secret = "qzxjkvwyb";
     let InsertOutcome::Inserted(id) = writer
         .insert_text("text/plain", secret, 100)
         .expect("insert secret")
@@ -76,22 +84,60 @@ fn deleted_item_is_scrubbed_from_fts_shadow_tables() {
         panic!("expected Inserted");
     };
 
+    // Baseline check: trigrams are present in FTS5 shadow blocks before delete.
+    let read_fts_bytes = || -> Vec<u8> {
+        let conn = Connection::open(&paths.db_path).expect("open raw");
+        let mut stmt = conn
+            .prepare("SELECT block FROM items_fts_data")
+            .expect("prepare shadow query");
+        let blocks = stmt
+            .query_map([], |row| row.get::<_, Vec<u8>>(0))
+            .expect("query blocks");
+        let mut all = Vec::new();
+        for b in blocks {
+            all.extend_from_slice(&b.expect("block bytes"));
+        }
+        all
+    };
+
+    let before_bytes = read_fts_bytes();
+    let trigrams = ["qzx", "zxj", "xjk", "jkv", "kvw", "vwy", "wyb"];
+    assert!(
+        trigrams
+            .iter()
+            .any(|t| before_bytes.windows(3).any(|w| w == t.as_bytes())),
+        "expected at least one trigram in items_fts_data before delete"
+    );
+
+    // Delete WITHOUT calling checkpoint_truncate() manually (P2-01).
     assert!(writer.delete(id).expect("delete"));
-    writer.checkpoint_truncate().expect("checkpoint");
+
+    // While writer is still open, neither db nor -wal may contain the secret.
+    let db_bytes = std::fs::read(&paths.db_path).expect("read db");
+    assert!(
+        !db_bytes
+            .windows(secret.len())
+            .any(|w| w == secret.as_bytes()),
+        "deleted secret leaked in clipd.db"
+    );
+    let wal_path = paths.data_dir.join("clipd.db-wal");
+    if wal_path.exists() {
+        let wal_bytes = std::fs::read(&wal_path).expect("read wal");
+        assert!(
+            !wal_bytes
+                .windows(secret.len())
+                .any(|w| w == secret.as_bytes()),
+            "deleted secret leaked in clipd.db-wal"
+        );
+    }
+
     drop(writer);
 
-    let conn = Connection::open(&paths.db_path).expect("open raw");
-    let mut stmt = conn
-        .prepare("SELECT block FROM items_fts_data")
-        .expect("prepare shadow query");
-    let blocks = stmt
-        .query_map([], |row| row.get::<_, Vec<u8>>(0))
-        .expect("query blocks");
-    for block in blocks {
-        let bytes = block.expect("block bytes");
+    let after_bytes = read_fts_bytes();
+    for t in trigrams {
         assert!(
-            !bytes.windows(b"topsecret".len()).any(|w| w == b"topsecret"),
-            "deleted secret leaked in items_fts_data shadow table"
+            !after_bytes.windows(3).any(|w| w == t.as_bytes()),
+            "deleted trigram '{t}' leaked in items_fts_data shadow table"
         );
     }
 }

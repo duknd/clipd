@@ -77,4 +77,6 @@ pub enum InsertOutcome {
     Bumped(i64),
     /// Item exceeded per-item size/dimension limits and was ignored.
     SkippedTooLarge,
+    /// Text item was empty and was ignored.
+    SkippedEmpty,
 }

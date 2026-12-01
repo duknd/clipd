@@ -2,9 +2,9 @@
 
 //! SQLite schema initialization and versioned migrations.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 
-use crate::error::Result;
+use crate::error::{ClipdError, Result};
 
 /// Current database schema version (`PRAGMA user_version`).
 pub const SCHEMA_VERSION: i32 = 1;
@@ -27,7 +27,7 @@ CREATE TABLE items(
     last_used_at INTEGER NOT NULL
 );
 
-CREATE INDEX items_recent ON items(pinned, last_used_at DESC);
+CREATE INDEX items_recent ON items(pinned, last_used_at, id);
 
 CREATE VIRTUAL TABLE items_fts USING fts5(
     folded,
@@ -55,7 +55,7 @@ PRAGMA user_version = 1;
 "#;
 
 /// Configure connection PRAGMAs and run pending migrations idempotently.
-pub fn init_schema(conn: &Connection) -> Result<()> {
+pub fn init_schema(conn: &mut Connection) -> Result<()> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
@@ -64,15 +64,17 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
          PRAGMA busy_timeout = 5000;",
     )?;
 
-    let current_version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let current_version: i32 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if current_version > SCHEMA_VERSION {
-        return Err(crate::error::ClipdError::InvalidData(format!(
+        return Err(ClipdError::InvalidData(format!(
             "unsupported schema version {current_version} (expected <= {SCHEMA_VERSION})"
         )));
     }
     if current_version < 1 {
-        conn.execute_batch(&format!("BEGIN IMMEDIATE;\n{MIGRATION_V1}\nCOMMIT;"))?;
+        tx.execute_batch(MIGRATION_V1)?;
     }
+    tx.commit()?;
 
     Ok(())
 }

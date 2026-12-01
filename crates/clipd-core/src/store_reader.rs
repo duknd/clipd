@@ -8,7 +8,23 @@ use crate::error::{ClipdError, Result};
 use crate::item::{ItemDetail, ItemKind, ItemSummary};
 use crate::paths::AppPaths;
 
+pub(crate) const SQL_LIST_RECENT: &str =
+    "SELECT id, kind, mime, preview, thumb_path, width, height, pinned, created_at, last_used_at
+     FROM items
+     ORDER BY pinned DESC, last_used_at DESC, id DESC
+     LIMIT ?1 OFFSET ?2";
+
+pub(crate) const SQL_LIST_PINNED: &str =
+    "SELECT id, kind, mime, preview, thumb_path, width, height, pinned, created_at, last_used_at
+     FROM items
+     WHERE pinned = 1
+     ORDER BY last_used_at DESC, id DESC
+     LIMIT ?1 OFFSET ?2";
+
 /// Read-only SQLite handle safe to use on UI/query threads concurrently with `StoreWriter`.
+///
+/// Callers must not hold open read transactions across UI waits so `StoreWriter::checkpoint_truncate`
+/// can scrub WAL pages promptly. All query methods collect results before returning.
 pub struct StoreReader {
     conn: Connection,
 }
@@ -26,12 +42,7 @@ impl StoreReader {
 
     /// List items ordered by pinned first, then most recently used (`LIMIT`/`OFFSET`).
     pub fn list_recent(&self, limit: usize, offset: usize) -> Result<Vec<ItemSummary>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, kind, mime, preview, thumb_path, width, height, pinned, created_at, last_used_at
-             FROM items
-             ORDER BY pinned DESC, last_used_at DESC, id DESC
-             LIMIT ?1 OFFSET ?2",
-        )?;
+        let mut stmt = self.conn.prepare(SQL_LIST_RECENT)?;
         let rows = stmt.query_map(params![clamp_i64(limit), clamp_i64(offset)], row_to_summary)?;
         rows.collect::<std::result::Result<Vec<_>, _>>()
             .map_err(Into::into)
@@ -39,13 +50,7 @@ impl StoreReader {
 
     /// List only pinned items ordered by most recently used.
     pub fn list_pinned(&self, limit: usize, offset: usize) -> Result<Vec<ItemSummary>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, kind, mime, preview, thumb_path, width, height, pinned, created_at, last_used_at
-             FROM items
-             WHERE pinned = 1
-             ORDER BY last_used_at DESC, id DESC
-             LIMIT ?1 OFFSET ?2",
-        )?;
+        let mut stmt = self.conn.prepare(SQL_LIST_PINNED)?;
         let rows = stmt.query_map(params![clamp_i64(limit), clamp_i64(offset)], row_to_summary)?;
         rows.collect::<std::result::Result<Vec<_>, _>>()
             .map_err(Into::into)
@@ -119,4 +124,32 @@ pub(crate) fn row_to_summary(row: &Row<'_>) -> rusqlite::Result<ItemSummary> {
         created_at: row.get(8)?,
         last_used_at: row.get(9)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schema::init_schema;
+
+    #[test]
+    fn list_queries_use_index_without_temp_btree() {
+        let mut conn = Connection::open_in_memory().expect("in-memory");
+        init_schema(&mut conn).expect("init schema");
+
+        for sql in [SQL_LIST_RECENT, SQL_LIST_PINNED] {
+            let mut stmt = conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .expect("prepare explain");
+            let details: Vec<String> = stmt
+                .query_map(params![50i64, 0i64], |row| row.get::<_, String>(3))
+                .expect("query explain")
+                .map(|r| r.expect("detail"))
+                .collect();
+            let joined = details.join(" | ");
+            assert!(
+                !joined.contains("TEMP B-TREE"),
+                "unexpected TEMP B-TREE in plan: {joined}"
+            );
+        }
+    }
 }

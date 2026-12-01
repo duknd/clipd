@@ -88,7 +88,7 @@ pub fn purge_expired(writer: &mut StoreWriter, ttl: TtlSetting, now: i64) -> Res
     }
 
     if total_deleted > 0 {
-        writer.checkpoint_truncate()?;
+        let _ = writer.checkpoint_truncate()?;
     }
 
     Ok(total_deleted)

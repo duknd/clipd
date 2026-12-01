@@ -31,13 +31,13 @@ impl AppPaths {
     pub fn from_env() -> Result<Self> {
         let home = env::var_os("HOME").map(PathBuf::from);
         let data_root = env::var_os("XDG_DATA_HOME")
-            .filter(|v| !v.is_empty())
+            .filter(|v| !v.is_empty() && Path::new(v).is_absolute())
             .map(PathBuf::from)
             .or_else(|| home.as_ref().map(|h| h.join(".local/share")))
             .ok_or(ClipdError::MissingHomeDir)?;
 
         let config_root = env::var_os("XDG_CONFIG_HOME")
-            .filter(|v| !v.is_empty())
+            .filter(|v| !v.is_empty() && Path::new(v).is_absolute())
             .map(PathBuf::from)
             .or_else(|| home.as_ref().map(|h| h.join(".config")))
             .ok_or(ClipdError::MissingHomeDir)?;
