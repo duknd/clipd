@@ -39,7 +39,7 @@ CREATE TABLE items(
   width INTEGER, height INTEGER,
   pinned INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL, last_used_at INTEGER NOT NULL);
-CREATE INDEX items_recent ON items(pinned, last_used_at DESC);
+CREATE INDEX items_recent ON items(pinned, last_used_at, id);
 CREATE VIRTUAL TABLE items_fts USING fts5(folded, content='items', content_rowid='id', tokenize='trigram');
 INSERT INTO items_fts(items_fts, rank) VALUES('secure-delete', 1);
 -- triggers: AFTER INSERT, AFTER DELETE, AFTER UPDATE OF folded (KHÔNG re-index khi touch/pin)

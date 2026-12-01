@@ -1,7 +1,7 @@
 ---
 title: "clipd - Linux clipboard history manager (MVP)"
 description: "Rust + GTK4 clipboard history (Win+V style) cho GNOME/KDE/Hyprland/Sway/X11: popup hotkey, tự dán, ảnh, pin + search, TTL"
-status: done
+status: in-review
 priority: P2
 branch: "main"
 tags: [rust, gtk4, wayland, x11, gnome-extension, clipboard]
@@ -23,15 +23,15 @@ Brainstorm: [brainstorm-261201-1103-clipd-linux-clipboard-manager-report.md](../
 ## Phases
 | Phase | Name | Status |
 |-------|------|--------|
-| 1 | [Scaffold workspace](./phase-01-scaffold-workspace.md) | Done (local scaffold; build GTK4 chờ `libgtk-4-dev`) |
-| 2 | [Core store and settings](./phase-02-core-store-and-settings.md) | Done |
-| 3 | [X11 backend](./phase-03-x11-backend.md) | Done (code & unit tests; E2E desktop test chờ X11/GTK4) |
-| 4 | [GTK4 popup UI](./phase-04-gtk4-popup-ui.md) | Done (code & non-GUI tests; GTK4 compile chờ `libgtk-4-dev`) |
-| 5 | [Select and paste flow](./phase-05-select-and-paste-flow.md) | Done (code & unit tests; E2E desktop test chờ X11/GTK4) |
-| 6 | [GNOME extension and backend](./phase-06-gnome-extension-and-backend.md) | Done (extension + D-Bus backend + unit tests; E2E chờ GNOME Shell) |
-| 7 | [Data-control backend](./phase-07-data-control-backend.md) | Done (ext/wlr + vkbd + toplevel + KDE portal + unit tests; E2E chờ Wayland) |
-| 8 | [Packaging and install](./phase-08-packaging-and-install.md) | Done (setup/unsetup + deb/rpm/AUR/tarball + release CI) |
-| 9 | [Test matrix and perf validation](./phase-09-test-matrix-and-perf-validation.md) | Done (scripts + docs + headless tests; E2E desktop matrix chờ GUI/VM) |
+| 1 | [Scaffold workspace](./phase-01-scaffold-workspace.md) | Done (verified Ubuntu 22.04 GTK4 build + clippy) |
+| 2 | [Core store and settings](./phase-02-core-store-and-settings.md) | Done (19/19 tests + 50k release bench pass) |
+| 3 | [X11 backend](./phase-03-x11-backend.md) | In review (`e2e-x11.sh` pass; interactive DE paste pending) |
+| 4 | [GTK4 popup UI](./phase-04-gtk4-popup-ui.md) | In review (GTK 4.6 build pass; desktop UX pending) |
+| 5 | [Select and paste flow](./phase-05-select-and-paste-flow.md) | In review (unit tests pass; desktop paste pending) |
+| 6 | [GNOME extension and backend](./phase-06-gnome-extension-and-backend.md) | In review (code + unit tests; GNOME Shell VM pending) |
+| 7 | [Data-control backend](./phase-07-data-control-backend.md) | In review (code + unit tests; Sway/Hyprland/KDE VM pending) |
+| 8 | [Packaging and install](./phase-08-packaging-and-install.md) | In review (2 .deb jammy/noble + rpm + AUR + tarball; VM test pending) |
+| 9 | [Test matrix and perf validation](./phase-09-test-matrix-and-perf-validation.md) | In review (scripts + X11 E2E pass; full DE matrix pending) |
 
 Thứ tự (1 người làm, tuần tự): 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9. Mỗi phase backend (3, 6, 7) và phase 8 chỉ xong khi các hàng tương ứng trong `docs/test-matrix.md` pass. Ước lượng **36 ngày công + buffer ≈ 40 ngày** (khoảng 38–45), đã tính học Rust/GTK.
 

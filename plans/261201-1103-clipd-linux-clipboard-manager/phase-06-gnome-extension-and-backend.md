@@ -1,7 +1,7 @@
 ---
 phase: 6
 title: "GNOME extension and backend"
-status: done
+status: in-review
 priority: P1
 effort: "7d"
 dependencies: [5]

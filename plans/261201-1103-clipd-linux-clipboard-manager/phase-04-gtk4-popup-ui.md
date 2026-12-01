@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "GTK4 popup UI"
-status: done
+status: in-review
 priority: P1
 effort: "4d"
 dependencies: [2]

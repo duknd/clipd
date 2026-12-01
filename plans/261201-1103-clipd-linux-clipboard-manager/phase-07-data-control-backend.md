@@ -1,7 +1,7 @@
 ---
 phase: 7
 title: "Data-control backend"
-status: done
+status: in-review
 priority: P1
 effort: "7d"
 dependencies: [5]
@@ -50,6 +50,7 @@ Backend Wayland cho KDE Plasma, Hyprland, Sway, COSMIC: `ext-data-control-v1` (f
 - [ ] Kết luận spike fake-input ghi vào phase file
 
 ## Risk Assessment
+- Spike KWin fake-input: hoãn, cần VM KDE Plasma 6. Đường chính hiện tại là portal RemoteDesktop + fallback notification.
 - KWin 6.5+ chỉ còn `ext_data_control_manager_v1` (đã xác minh) → ext là đường chính bắt buộc.
 - Klipper chiếm Meta+V mặc định trên KDE → docs tắt Klipper/đổi phím.
 - Portal RemoteDesktop thường không có trên Sway/Hyprland → dùng virtual keyboard ở đó.
