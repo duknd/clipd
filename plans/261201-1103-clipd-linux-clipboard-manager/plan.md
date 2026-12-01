@@ -15,10 +15,17 @@ source: skill
 # clipd - Linux clipboard history manager (MVP)
 
 ## Overview
-App ở repo `~/my_project/clipd`. Nhẹ (< 40MB RAM), mượt (phím → popup < 100ms), chạy mọi DE.
+App ở repo `~/my_project/clipd`. Nhẹ (daemon rảnh RSS ≤ 15 MB), mượt (phím → frame đầu ≤ 100ms), chạy mọi DE.
 Brainstorm: [brainstorm-261201-1103-clipd-linux-clipboard-manager-report.md](../reports/brainstorm-261201-1103-clipd-linux-clipboard-manager-report.md)
 
 **Quyết định đã chốt:** GPL-3.0-or-later; app ID `io.github.duknd.Clipd`; GNOME 42+; Rust + GTK4 native; 3 backend (X11 / Wayland data-control / GNOME extension bridge); 1 DB `~/.local/share/clipd/clipd.db`, lịch sử giữ qua reboot, dọn bằng TTL (default 24h: off/1h/12h/24h/7d) + "Xoá tất cả"; pin vĩnh viễn; không lọc dữ liệu nhạy cảm; đóng gói deb/rpm/AUR/tarball; MVP hỗ trợ đủ DE.
+- **D1:** `config.toml` sai định dạng → dùng cấu hình mặc định, thông báo lỗi, **không ghi đè** file của người dùng.
+- **D2:** Không lọc dữ liệu nhạy cảm.
+- **D3:** Phím `Delete` chỉ xoá item khi ô tìm kiếm trống; `Shift+Delete` luôn xoá item.
+- **D4 [đổi spec]:** Đóng gói `.deb` tách 2 biến thể: `jammy` (Ubuntu 22.04/24.04, không `layer-shell`) và `layershell` (Ubuntu 26.04+, có `libgtk4-layer-shell0` đứng trước `libgtk-4` trong `DT_NEEDED`).
+- **D5 [đổi spec]:** Khi clipboard có cả text và ảnh, ưu tiên đọc text (`UTF8_STRING` / `text/plain;charset=utf-8` > `image/png`).
+- **D6:** Extension GNOME dùng chung 2 UUID system-wide (`clipd-legacy@duknd.github.io` 42–44, `clipd@duknd.github.io` 45–51).
+- **D7 [đổi spec]:** Tách 2 tiến trình `clipd` (daemon `gio::Application`, không link GTK4) và `clipd-popup` (GTK4 UI bật khi cần, thoát ngay khi ẩn, mặc định `GSK_RENDERER=cairo` nếu chưa đặt).
 
 ## Phases
 | Phase | Name | Status |
@@ -30,8 +37,9 @@ Brainstorm: [brainstorm-261201-1103-clipd-linux-clipboard-manager-report.md](../
 | 5 | [Select and paste flow](./phase-05-select-and-paste-flow.md) | In review (unit tests pass; desktop paste pending) |
 | 6 | [GNOME extension and backend](./phase-06-gnome-extension-and-backend.md) | In review (code + unit tests; GNOME Shell VM pending) |
 | 7 | [Data-control backend](./phase-07-data-control-backend.md) | In review (code + unit tests; Sway/Hyprland/KDE VM pending) |
-| 8 | [Packaging and install](./phase-08-packaging-and-install.md) | In review (2 .deb jammy/noble + rpm + AUR + tarball; VM test pending) |
+| 8 | [Packaging and install](./phase-08-packaging-and-install.md) | In review (2 .deb jammy + layershell (26.04+) + rpm + AUR + tarball; VM test pending) |
 | 9 | [Test matrix and perf validation](./phase-09-test-matrix-and-perf-validation.md) | In review (scripts + X11 E2E pass; full DE matrix pending) |
+| 10 | [Low-memory daemon-popup split](./phase-10-low-memory-daemon-popup-split.md) | In review (D7: tách `clipd` + `clipd-popup`, async thumbnail, `measure-lowmem.sh`) |
 
 Thứ tự (1 người làm, tuần tự): 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9. Mỗi phase backend (3, 6, 7) và phase 8 chỉ xong khi các hàng tương ứng trong `docs/test-matrix.md` pass. Ước lượng **36 ngày công + buffer ≈ 40 ngày** (khoảng 38–45), đã tính học Rust/GTK.
 
@@ -39,7 +47,7 @@ Thứ tự (1 người làm, tuần tự): 1 → 2 → 3 → 4 → 5 → 6 → 7
 - 6 môi trường chính (GNOME 42 Wayland/X11, GNOME 46+/51, KDE 6 Wayland, Hyprland, Sway) + .deb trên Kubuntu: copy text/ảnh vào history; Super+V → chọn → dán đúng cửa sổ đích (terminal tự Ctrl+Shift+V nơi xác định được app; KDE dùng paste key cấu hình); không chắc chắn → chỉ copy + thông báo.
 - Pin + search không dấu/substring; TTL đúng; reboot giữ history + pin; clear all giữ pin.
 - Bảo mật: chỉ clipd gọi được API extension; file 0600; xoá là xoá thật.
-- Idle RAM < 40MB (1k và 50k item), CPU ≈ 0, phím → popup < 100ms, search 10k < 20ms, chọn → dán < 150ms.
+- Daemon rảnh RSS ≤ 15 MB (1k và 50k item), khi popup đóng RAM quay về mức daemon, CPU ≈ 0, phím → frame đầu ≤ 100ms, search 10k < 20ms, chọn → dán < 150ms.
 - Cài được qua .deb/.rpm/AUR/tarball, autostart sau login; `clipd --unsetup` trả lại trạng thái cũ.
 
 ## Key risks
@@ -49,7 +57,7 @@ API Mutter đổi mỗi bản (GNOME 51 đã bỏ `Clutter.get_default_backend`)
 Không phụ thuộc plan khác (plan `261201-1100-trust-reach-agent-roadmap` thuộc AnyDB, không chồng lấn).
 
 ## Unresolved questions
-- Kết quả spike KWin fake-input (phase 7) quyết định đường dán chính trên KDE.
+- Kết quả spike KWin fake-input (phase 7) — hoãn, cần VM KDE (phase 7 đã ghi).
 
 ## Validation Log
 

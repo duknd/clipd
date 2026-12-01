@@ -48,7 +48,7 @@ PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; PRAGMA user_version=1;
 - Query cũng đi qua `fold()` → gõ "duong" ra "đường".
 - **Threading (dùng ở app):** `StoreWriter` sở hữu connection ghi, chạy trên thread riêng, nhận lệnh qua channel (insert/touch/pin/delete/clear/purge); `StoreReader` mở connection read-only (WAL cho đọc song song) dùng cho list/search/load_full. Core chỉ cung cấp 2 kiểu này, sync.
 - Ảnh: core nhận bytes PNG đã kiểm tra kích thước (app đọc IHDR trước khi decode) + bytes thumbnail; core hash + ghi atomic (tmp + rename).
-- Paths: DB `$XDG_DATA_HOME/clipd/clipd.db`, `img/`, `thumb/`; config `$XDG_CONFIG_HOME/clipd/config.toml`. Thư mục tạo 0700, file 0600 (kể cả `-wal`/`-shm`; app đặt `umask(0o077)` lúc khởi động).
+- Paths: DB `$XDG_DATA_HOME/clipd/clipd.db`, `img/`, `thumb/`; config `$XDG_CONFIG_HOME/clipd/config.toml` (D1: nếu `config.toml` sai định dạng thì dùng mặc định và thông báo, không ghi đè file). Thư mục tạo 0700, file 0600 (kể cả `-wal`/`-shm`; app đặt `umask(0o077)` lúc khởi động).
 - Sau purge/clear all: `PRAGMA wal_checkpoint(TRUNCATE)`.
 
 ## Related Code Files

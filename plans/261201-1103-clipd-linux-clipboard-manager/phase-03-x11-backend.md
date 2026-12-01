@@ -15,7 +15,7 @@ dependencies: [2]
 Định nghĩa abstraction backend (async, có ack) + implement X11 (watch, own selection, paste, target capture). Backend đầu tiên vì dễ test nhất.
 
 ## Requirements
-- Functional: phát hiện mọi thay đổi CLIPBOARD do app khác tạo; đọc `image/png` > `UTF8_STRING`; set clipboard (own selection, phục vụ request, INCR); paste qua XTest; capture cửa sổ đích (window id + class/instance).
+- Functional: phát hiện mọi thay đổi CLIPBOARD do app khác tạo; đọc ưu tiên `UTF8_STRING` > `image/png` (D5); set clipboard (own selection, phục vụ request, INCR); paste qua XTest; capture cửa sổ đích (window id + class/instance).
 - Non-functional: thread riêng, CPU idle ≈ 0 (event-driven); mọi lệnh có reply; đọc có giới hạn kích thước (phase 2) + **timeout 2s**.
 
 ## Architecture

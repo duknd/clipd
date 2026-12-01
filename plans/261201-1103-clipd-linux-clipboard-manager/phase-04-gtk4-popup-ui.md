@@ -21,7 +21,8 @@ GtkApplication single-instance, daemon mode, popup lịch sử/pin với search,
   - `clipd --quit`, `clipd --clear`, `clipd --setup`, `clipd --unsetup` (phase 8).
   - Mở popup: gọi `backend.capture_target()` **trước** khi present, lưu target cho phase 5.
   - Popup: search entry focus sẵn, 2 tab Lịch sử / Đã pin, row = preview 2 dòng hoặc thumbnail + thời gian tương đối, icon pin.
-  - Phím: ↑↓, Enter (phase 5), Shift+Enter (chỉ copy), Ctrl+P pin/unpin, Delete, Esc/mất focus → ẩn, Ctrl+Tab đổi tab.
+  - Phím: ↑↓, Enter (phase 5), Shift+Enter (chỉ copy), Ctrl+P pin/unpin, Delete (chỉ xoá khi ô search trống, Shift+Delete luôn xoá — D3), Esc/mất focus → ẩn/thoát (D7), Ctrl+Tab đổi tab.
+  - Config sai định dạng → dùng mặc định, không ghi đè `config.toml` (D1).
   - Popover settings: TTL, paste key, "Xoá tất cả" (confirm).
 - Non-functional:
   - Instance chính: action → frame đầu < 50ms; **đầu-cuối từ lúc nhấn phím < 100ms** (gồm spawn process `--toggle`).

@@ -17,7 +17,7 @@ Backend Wayland cho KDE Plasma, Hyprland, Sway, COSMIC: `ext-data-control-v1` (f
 ## Requirements
 - Functional:
   - Watch CLIPBOARD (bỏ primary). **Self-echo:** cờ `own_active` bật khi `set_selection` bằng source của clipd, tắt khi source nhận `cancelled`; event selection trong lúc `own_active` → bỏ qua, không đọc.
-  - Đọc mime ưu tiên PNG > UTF-8 text qua pipe trên **worker riêng** (không trên dispatch thread), giới hạn kích thước phase 2 + timeout 2s.
+  - Đọc mime ưu tiên UTF-8 text > PNG (D5) qua pipe trên **worker riêng** (không trên dispatch thread), giới hạn kích thước phase 2 + timeout 2s.
   - Set: source + offer mimes, phục vụ `send(mime, fd)` trên worker; `wl_display.roundtrip()` xong mới ack `set`.
   - Paste:
     - wlroots: virtual keyboard trên **cùng connection** với data-control (keymap XKB qua memfd) → thứ tự set/phím đảm bảo.
