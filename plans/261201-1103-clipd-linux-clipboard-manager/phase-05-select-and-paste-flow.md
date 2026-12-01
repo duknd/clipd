@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Select and paste flow"
-status: pending
+status: done
 priority: P1
 effort: "3d"
 dependencies: [3, 4]

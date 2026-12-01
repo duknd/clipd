@@ -4,6 +4,9 @@ mod app;
 mod backend;
 mod cli;
 mod ingest;
+mod notify;
+mod paste_flow;
+mod terminal_match;
 mod toggle_remote;
 mod ui;
 

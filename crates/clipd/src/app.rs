@@ -189,40 +189,49 @@ impl AppRuntime {
             });
         }
 
+        let popup_slot: Rc<RefCell<Option<PopupWindow>>> = Rc::new(RefCell::new(None));
         let on_select = {
+            let app_gio: gio::Application = app.clone().upcast();
             let backend = backend.clone();
             let reader = reader.clone();
             let writer = writer.clone();
+            let config = config.clone();
+            let data_dir = paths.data_dir.clone();
+            let popup_slot = popup_slot.clone();
             Rc::new(
-                move |summary: clipd_core::ItemSummary, _target, _paste: bool| {
+                move |summary: clipd_core::ItemSummary, target, paste_requested: bool| {
+                    let app_gio = app_gio.clone();
                     let backend = backend.clone();
                     let reader = reader.clone();
                     let writer = writer.clone();
+                    let cfg = config.borrow().clone();
+                    let data_dir = data_dir.clone();
+                    let popup_slot = popup_slot.clone();
                     glib::MainContext::default().spawn_local(async move {
-                        let Ok(Some(detail)) = reader.load_full(summary.id) else {
-                            return;
-                        };
-                        let content = match detail.summary.kind {
-                            clipd_core::ItemKind::Text => {
-                                let Some(text) = detail.text else { return };
-                                crate::backend::ClipContent::Text(text)
-                            }
-                            clipd_core::ItemKind::Image => {
-                                let Some(rel) = detail.img_path else { return };
-                                let Ok(png) = std::fs::read(paths.data_dir.join(rel)) else {
-                                    return;
-                                };
-                                crate::backend::ClipContent::Image { png }
-                            }
-                        };
-                        let _ = backend.set(content).await;
-                        writer.touch(summary.id);
+                        crate::paste_flow::select_and_paste(
+                            &app_gio,
+                            &backend,
+                            &reader,
+                            &writer,
+                            &cfg,
+                            &data_dir,
+                            summary,
+                            target,
+                            paste_requested,
+                            || {
+                                if let Some(p) = popup_slot.borrow().as_ref() {
+                                    p.hide();
+                                }
+                            },
+                        )
+                        .await;
                     });
                 },
             )
         };
 
         let popup = PopupWindow::new(app, paths, reader, writer.clone(), config, on_select);
+        *popup_slot.borrow_mut() = Some(popup.clone());
 
         // Refresh open popup when store updates
         {
