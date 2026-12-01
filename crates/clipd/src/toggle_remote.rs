@@ -25,7 +25,17 @@ pub fn try_remote_toggle() -> bool {
     try_remote_action("toggle")
 }
 
-/// Invoke any zero-argument GApplication action (`"toggle"`, `"quit"`, `"clear"`) on a running
+/// Build `av` parameter list for `org.gtk.Actions.Activate`: `"toggle"` carries a single
+/// `s` token (empty string if unset), while `"quit"` / `"clear"` take no parameters.
+pub fn build_action_params(action_name: &str, token: Option<&str>) -> Vec<glib::Variant> {
+    if action_name == "toggle" {
+        vec![token.unwrap_or("").to_variant()]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Invoke any GApplication action (`"toggle"`, `"quit"`, `"clear"`) on a running
 /// primary instance without initializing GTK.
 pub fn try_remote_action(action_name: &str) -> bool {
     let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
@@ -33,14 +43,15 @@ pub fn try_remote_action(action_name: &str) -> bool {
     };
 
     let object_path = format!("/{}", APP_ID.replace('.', "/"));
-    let platform_data = if action_name == "toggle" {
-        build_platform_data(read_activation_token().as_deref())
+    let token = if action_name == "toggle" {
+        read_activation_token()
     } else {
-        build_platform_data(None)
+        None
     };
+    let platform_data = build_platform_data(token.as_deref());
     let params = glib::Variant::tuple_from_iter([
         action_name.to_variant(),
-        Vec::<glib::Variant>::new().to_variant(),
+        build_action_params(action_name, token.as_deref()).to_variant(),
         platform_data,
     ]);
 
@@ -78,5 +89,18 @@ mod tests {
         assert_eq!(v.type_().as_str(), "a{sv}");
         let empty = build_platform_data(None);
         assert_eq!(empty.type_().as_str(), "a{sv}");
+    }
+
+    #[test]
+    fn builds_toggle_action_params_with_and_without_token() {
+        let with_tok = build_action_params("toggle", Some("abc-tok"));
+        assert_eq!(with_tok.len(), 1);
+        assert_eq!(with_tok[0].get::<String>().as_deref(), Some("abc-tok"));
+
+        let no_tok = build_action_params("toggle", None);
+        assert_eq!(no_tok.len(), 1);
+        assert_eq!(no_tok[0].get::<String>().as_deref(), Some(""));
+
+        assert!(build_action_params("clear", None).is_empty());
     }
 }

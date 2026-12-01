@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod app;
+mod app_actions;
 mod backend;
 mod cli;
 mod ingest;
 mod notify;
 mod paste_flow;
+mod popup_spawn;
 mod setup;
 mod terminal_match;
 mod toggle_remote;

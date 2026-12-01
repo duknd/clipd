@@ -57,9 +57,12 @@ fn load_css() {
     }
 }
 
+type PopupRuntime = (AppPaths, Rc<StoreReader>, Rc<RefCell<clipd_core::Config>>);
+
 fn main() -> ExitCode {
     env_logger::init();
     enforce_secure_umask();
+    daemon_client::init_secret_from_stdin();
 
     let toggle_ts_ms = std::env::var("CLIPD_TOGGLE_TS_MS")
         .ok()
@@ -70,8 +73,7 @@ fn main() -> ExitCode {
         .flags(ApplicationFlags::NON_UNIQUE)
         .build();
 
-    let runtime: Rc<RefCell<Option<(AppPaths, Rc<StoreReader>, Rc<RefCell<clipd_core::Config>>)>>> =
-        Rc::new(RefCell::new(None));
+    let runtime: Rc<RefCell<Option<PopupRuntime>>> = Rc::new(RefCell::new(None));
 
     {
         let runtime = runtime.clone();
