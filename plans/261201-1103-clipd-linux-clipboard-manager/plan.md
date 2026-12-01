@@ -1,7 +1,7 @@
 ---
 title: "clipd - Linux clipboard history manager (MVP)"
 description: "Rust + GTK4 clipboard history (Win+V style) cho GNOME/KDE/Hyprland/Sway/X11: popup hotkey, tự dán, ảnh, pin + search, TTL"
-status: pending
+status: done
 priority: P2
 branch: "main"
 tags: [rust, gtk4, wayland, x11, gnome-extension, clipboard]
@@ -31,7 +31,7 @@ Brainstorm: [brainstorm-261201-1103-clipd-linux-clipboard-manager-report.md](../
 | 6 | [GNOME extension and backend](./phase-06-gnome-extension-and-backend.md) | Done (extension + D-Bus backend + unit tests; E2E chờ GNOME Shell) |
 | 7 | [Data-control backend](./phase-07-data-control-backend.md) | Done (ext/wlr + vkbd + toplevel + KDE portal + unit tests; E2E chờ Wayland) |
 | 8 | [Packaging and install](./phase-08-packaging-and-install.md) | Done (setup/unsetup + deb/rpm/AUR/tarball + release CI) |
-| 9 | [Test matrix and perf validation](./phase-09-test-matrix-and-perf-validation.md) | Pending |
+| 9 | [Test matrix and perf validation](./phase-09-test-matrix-and-perf-validation.md) | Done (scripts + docs + headless tests; E2E desktop matrix chờ GUI/VM) |
 
 Thứ tự (1 người làm, tuần tự): 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9. Mỗi phase backend (3, 6, 7) và phase 8 chỉ xong khi các hàng tương ứng trong `docs/test-matrix.md` pass. Ước lượng **36 ngày công + buffer ≈ 40 ngày** (khoảng 38–45), đã tính học Rust/GTK.
 

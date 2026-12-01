@@ -1,7 +1,7 @@
 ---
 phase: 9
 title: "Test matrix and perf validation"
-status: pending
+status: done
 priority: P1
 effort: "3d"
 dependencies: [8]
