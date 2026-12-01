@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.clipd" path="/org/gnome/shell/extensions/clipd/">
+    <key name="toggle-shortcut" type="as">
+      <default>['&lt;Super&gt;v']</default>
+      <summary>Toggle clipd popup</summary>
+      <description>Keybinding to toggle the clipd clipboard history popup.</description>
+    </key>
+  </schema>
+</schemalist>

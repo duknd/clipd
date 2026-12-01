@@ -1,0 +1,9 @@
+{
+  "uuid": "clipd-legacy@duknd.github.io",
+  "name": "clipd Clipboard Bridge (GNOME 42-44)",
+  "description": "Authenticated Wayland clipboard & paste bridge for clipd on GNOME 42-44.",
+  "shell-version": ["42", "43", "44"],
+  "url": "https://github.com/duknd/clipd",
+  "settings-schema": "org.gnome.shell.extensions.clipd",
+  "version": 1
+}

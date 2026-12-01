@@ -1,0 +1,30 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+  "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="io.github.duknd.Clipd.Shell">
+    <method name="ProtocolVersion">
+      <arg name="version" type="u" direction="out"/>
+    </method>
+    <method name="GetContent">
+      <arg name="mime" type="s" direction="in"/>
+      <arg name="data" type="ay" direction="out"/>
+    </method>
+    <method name="SetContent">
+      <arg name="mime" type="s" direction="in"/>
+      <arg name="data" type="ay" direction="in"/>
+    </method>
+    <method name="CaptureTarget">
+      <arg name="window_id" type="t" direction="out"/>
+      <arg name="wm_class" type="s" direction="out"/>
+      <arg name="wm_class_instance" type="s" direction="out"/>
+      <arg name="gtk_app_id" type="s" direction="out"/>
+    </method>
+    <method name="PasteInto">
+      <arg name="window_id" type="t" direction="in"/>
+      <arg name="key" type="s" direction="in"/>
+    </method>
+    <signal name="ClipboardChanged">
+      <arg name="mimetypes" type="as"/>
+    </signal>
+  </interface>
+</node>

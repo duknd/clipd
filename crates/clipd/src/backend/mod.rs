@@ -6,6 +6,7 @@ use clipd_core::PasteKey;
 use thiserror::Error;
 
 pub mod detect;
+pub mod gnome;
 pub mod thread_handle;
 pub mod x11;
 
@@ -78,6 +79,7 @@ pub enum BackendError {
 #[derive(Clone)]
 pub enum Backend {
     X11(thread_handle::ThreadHandle),
+    Gnome(gnome::GnomeBackend),
 }
 
 impl Backend {
@@ -85,6 +87,7 @@ impl Backend {
     pub async fn set(&self, content: ClipContent) -> Result<(), BackendError> {
         match self {
             Self::X11(handle) => handle.set(content).await,
+            Self::Gnome(gnome) => gnome.set(content).await,
         }
     }
 
@@ -92,6 +95,7 @@ impl Backend {
     pub async fn capture_target(&self) -> Option<Target> {
         match self {
             Self::X11(handle) => handle.capture_target().await,
+            Self::Gnome(gnome) => gnome.capture_target().await,
         }
     }
 
@@ -99,6 +103,7 @@ impl Backend {
     pub async fn is_focused(&self, target: &Target) -> bool {
         match self {
             Self::X11(handle) => handle.is_focused(target.clone()).await,
+            Self::Gnome(_) => true,
         }
     }
 
@@ -110,6 +115,7 @@ impl Backend {
     ) -> Result<PasteOutcome, BackendError> {
         match self {
             Self::X11(handle) => handle.paste(target.clone(), key).await,
+            Self::Gnome(gnome) => gnome.paste(target, key).await,
         }
     }
 
@@ -117,6 +123,7 @@ impl Backend {
     pub fn shutdown(&self) {
         match self {
             Self::X11(handle) => handle.shutdown(),
+            Self::Gnome(gnome) => gnome.shutdown(),
         }
     }
 }

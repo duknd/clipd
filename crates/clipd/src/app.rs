@@ -25,9 +25,7 @@ use gtk4::{Application, CssProvider, STYLE_PROVIDER_PRIORITY_APPLICATION};
 #[cfg(feature = "gui")]
 use crate::backend::detect::{detect_session, SessionKind};
 #[cfg(feature = "gui")]
-use crate::backend::x11;
-#[cfg(feature = "gui")]
-use crate::backend::{Backend, BackendEvent};
+use crate::backend::{gnome, x11, Backend, BackendEvent};
 #[cfg(feature = "gui")]
 use crate::ingest::WriterHandle;
 #[cfg(feature = "gui")]
@@ -168,6 +166,7 @@ impl AppRuntime {
         let (events_tx, events_rx) = async_channel::unbounded::<BackendEvent>();
         let backend = match detect_session() {
             SessionKind::X11 => Backend::X11(x11::spawn(events_tx).map_err(|e| e.to_string())?),
+            SessionKind::GnomeWayland => Backend::Gnome(gnome::GnomeBackend::start(events_tx)),
             other => {
                 return Err(format!("session {other:?} backend not yet wired"));
             }
