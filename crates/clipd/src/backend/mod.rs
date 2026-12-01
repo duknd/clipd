@@ -5,6 +5,7 @@
 use clipd_core::PasteKey;
 use thiserror::Error;
 
+pub mod datactl;
 pub mod detect;
 pub mod gnome;
 pub mod thread_handle;
@@ -79,6 +80,7 @@ pub enum BackendError {
 #[derive(Clone)]
 pub enum Backend {
     X11(thread_handle::ThreadHandle),
+    DataCtl(thread_handle::ThreadHandle),
     Gnome(gnome::GnomeBackend),
 }
 
@@ -86,7 +88,7 @@ impl Backend {
     /// Set clipboard contents and wait until ownership/selection is acknowledged.
     pub async fn set(&self, content: ClipContent) -> Result<(), BackendError> {
         match self {
-            Self::X11(handle) => handle.set(content).await,
+            Self::X11(handle) | Self::DataCtl(handle) => handle.set(content).await,
             Self::Gnome(gnome) => gnome.set(content).await,
         }
     }
@@ -94,7 +96,7 @@ impl Backend {
     /// Capture the currently focused window before presenting the popup.
     pub async fn capture_target(&self) -> Option<Target> {
         match self {
-            Self::X11(handle) => handle.capture_target().await,
+            Self::X11(handle) | Self::DataCtl(handle) => handle.capture_target().await,
             Self::Gnome(gnome) => gnome.capture_target().await,
         }
     }
@@ -102,7 +104,7 @@ impl Backend {
     /// Check whether `target` is currently focused.
     pub async fn is_focused(&self, target: &Target) -> bool {
         match self {
-            Self::X11(handle) => handle.is_focused(target.clone()).await,
+            Self::X11(handle) | Self::DataCtl(handle) => handle.is_focused(target.clone()).await,
             Self::Gnome(_) => true,
         }
     }
@@ -115,6 +117,14 @@ impl Backend {
     ) -> Result<PasteOutcome, BackendError> {
         match self {
             Self::X11(handle) => handle.paste(target.clone(), key).await,
+            Self::DataCtl(handle) => {
+                let outcome = handle.paste(target.clone(), key).await?;
+                if outcome == PasteOutcome::Unsupported {
+                    datactl::portal_paste::paste_via_portal(key).await
+                } else {
+                    Ok(outcome)
+                }
+            }
             Self::Gnome(gnome) => gnome.paste(target, key).await,
         }
     }
@@ -122,7 +132,7 @@ impl Backend {
     /// Ask the backend worker thread to shut down cleanly.
     pub fn shutdown(&self) {
         match self {
-            Self::X11(handle) => handle.shutdown(),
+            Self::X11(handle) | Self::DataCtl(handle) => handle.shutdown(),
             Self::Gnome(gnome) => gnome.shutdown(),
         }
     }

@@ -29,7 +29,7 @@ Brainstorm: [brainstorm-261201-1103-clipd-linux-clipboard-manager-report.md](../
 | 4 | [GTK4 popup UI](./phase-04-gtk4-popup-ui.md) | Done (code & non-GUI tests; GTK4 compile chờ `libgtk-4-dev`) |
 | 5 | [Select and paste flow](./phase-05-select-and-paste-flow.md) | Done (code & unit tests; E2E desktop test chờ X11/GTK4) |
 | 6 | [GNOME extension and backend](./phase-06-gnome-extension-and-backend.md) | Done (extension + D-Bus backend + unit tests; E2E chờ GNOME Shell) |
-| 7 | [Data-control backend](./phase-07-data-control-backend.md) | Pending |
+| 7 | [Data-control backend](./phase-07-data-control-backend.md) | Done (ext/wlr + vkbd + toplevel + KDE portal + unit tests; E2E chờ Wayland) |
 | 8 | [Packaging and install](./phase-08-packaging-and-install.md) | Pending |
 | 9 | [Test matrix and perf validation](./phase-09-test-matrix-and-perf-validation.md) | Pending |
 

@@ -25,7 +25,7 @@ use gtk4::{Application, CssProvider, STYLE_PROVIDER_PRIORITY_APPLICATION};
 #[cfg(feature = "gui")]
 use crate::backend::detect::{detect_session, SessionKind};
 #[cfg(feature = "gui")]
-use crate::backend::{gnome, x11, Backend, BackendEvent};
+use crate::backend::{datactl, gnome, x11, Backend, BackendEvent};
 #[cfg(feature = "gui")]
 use crate::ingest::WriterHandle;
 #[cfg(feature = "gui")]
@@ -167,8 +167,11 @@ impl AppRuntime {
         let backend = match detect_session() {
             SessionKind::X11 => Backend::X11(x11::spawn(events_tx).map_err(|e| e.to_string())?),
             SessionKind::GnomeWayland => Backend::Gnome(gnome::GnomeBackend::start(events_tx)),
-            other => {
-                return Err(format!("session {other:?} backend not yet wired"));
+            SessionKind::WaylandDataControl => {
+                Backend::DataCtl(datactl::spawn(events_tx).map_err(|e| e.to_string())?)
+            }
+            SessionKind::Unsupported => {
+                return Err("no supported X11 or Wayland session detected".into());
             }
         };
 
