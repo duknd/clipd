@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! GTK4 `Application` lifecycle, daemon mode, action routing, and background workers.
+
+#[cfg(feature = "gui")]
+use std::cell::RefCell;
+#[cfg(feature = "gui")]
+use std::rc::Rc;
+#[cfg(feature = "gui")]
+use std::time::Duration;
+
+#[cfg(feature = "gui")]
+use clipd_core::{AppPaths, Config, StoreReader, APP_ID};
+#[cfg(feature = "gui")]
+use gtk4::gdk::Display;
+#[cfg(feature = "gui")]
+use gtk4::gio::{self, ApplicationFlags};
+#[cfg(feature = "gui")]
+use gtk4::glib;
+#[cfg(feature = "gui")]
+use gtk4::prelude::*;
+#[cfg(feature = "gui")]
+use gtk4::{Application, CssProvider, STYLE_PROVIDER_PRIORITY_APPLICATION};
+
+#[cfg(feature = "gui")]
+use crate::backend::detect::{detect_session, SessionKind};
+#[cfg(feature = "gui")]
+use crate::backend::x11;
+#[cfg(feature = "gui")]
+use crate::backend::{Backend, BackendEvent};
+#[cfg(feature = "gui")]
+use crate::ingest::WriterHandle;
+#[cfg(feature = "gui")]
+use crate::toggle_remote::read_activation_token;
+#[cfg(feature = "gui")]
+use crate::ui::popup::PopupWindow;
+
+/// Restrict default file creation permissions to owner-only (`0700`/`0600`) at startup.
+pub fn enforce_secure_umask() {
+    #[cfg(unix)]
+    // SAFETY: `umask` is async-signal-safe and thread-safe to call once at startup.
+    unsafe {
+        libc::umask(0o077);
+    }
+}
+
+#[cfg(feature = "gui")]
+pub fn run_gtk_app(start_hidden: bool) -> std::process::ExitCode {
+    enforce_secure_umask();
+
+    let app = Application::builder()
+        .application_id(APP_ID)
+        .flags(ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
+
+    let state: Rc<RefCell<Option<AppRuntime>>> = Rc::new(RefCell::new(None));
+
+    {
+        let state = state.clone();
+        app.connect_startup(move |app| {
+            load_css();
+            match AppRuntime::init(app) {
+                Ok(rt) => {
+                    *state.borrow_mut() = Some(rt);
+                }
+                Err(err) => {
+                    log::error!("failed to initialize clipd runtime: {err}");
+                    app.quit();
+                }
+            }
+        });
+    }
+
+    {
+        let state = state.clone();
+        app.connect_command_line(move |app, cmd| {
+            let args: Vec<String> = cmd
+                .arguments()
+                .into_iter()
+                .skip(1)
+                .filter_map(|s| s.into_string().ok())
+                .collect();
+
+            if args.iter().any(|a| a == "--quit") {
+                app.quit();
+                return 0.into();
+            }
+
+            if args.iter().any(|a| a == "--clear") {
+                if let Some(rt) = state.borrow().as_ref() {
+                    let writer = rt.writer.clone();
+                    let popup = rt.popup.clone();
+                    glib::MainContext::default().spawn_local(async move {
+                        writer.clear_all().await;
+                        popup.refresh_if_visible();
+                    });
+                }
+                return 0.into();
+            }
+
+            let is_daemon =
+                args.iter().any(|a| a == "--daemon") || (start_hidden && args.is_empty());
+            if !is_daemon {
+                let token = read_activation_token();
+                toggle_popup(&state, token);
+            }
+            0.into()
+        });
+    }
+
+    let exit = app.run();
+    if let Some(rt) = state.borrow_mut().take() {
+        rt.backend.shutdown();
+        rt.writer.shutdown();
+    }
+    if exit == glib::ExitCode::SUCCESS {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    }
+}
+
+#[cfg(feature = "gui")]
+struct AppRuntime {
+    backend: Backend,
+    writer: WriterHandle,
+    popup: PopupWindow,
+    _hold: gio::ApplicationHoldGuard,
+}
+
+#[cfg(feature = "gui")]
+impl AppRuntime {
+    fn init(app: &Application) -> Result<Self, String> {
+        let paths = AppPaths::from_env().map_err(|e| e.to_string())?;
+        paths.ensure_dirs().map_err(|e| e.to_string())?;
+        let config = Rc::new(RefCell::new(
+            Config::load_or_default(&paths.config_path).map_err(|e| e.to_string())?,
+        ));
+
+        let (change_tx, change_rx) = async_channel::unbounded::<()>();
+        let writer =
+            WriterHandle::spawn(paths.clone(), Some(change_tx)).map_err(|e| e.to_string())?;
+        let reader = Rc::new(StoreReader::open(&paths).map_err(|e| e.to_string())?);
+
+        // Initial TTL purge at startup
+        {
+            let writer = writer.clone();
+            let ttl = config.borrow().ttl;
+            glib::MainContext::default().spawn_local(async move {
+                let _ = writer.purge_expired(ttl).await;
+            });
+        }
+
+        // Periodic TTL purge every 10 minutes
+        {
+            let writer = writer.clone();
+            let config = config.clone();
+            glib::timeout_add_seconds_local(600, move || {
+                let writer = writer.clone();
+                let ttl = config.borrow().ttl;
+                glib::MainContext::default().spawn_local(async move {
+                    let _ = writer.purge_expired(ttl).await;
+                });
+                glib::ControlFlow::Continue
+            });
+        }
+
+        let (events_tx, events_rx) = async_channel::unbounded::<BackendEvent>();
+        let backend = match detect_session() {
+            SessionKind::X11 => Backend::X11(x11::spawn(events_tx).map_err(|e| e.to_string())?),
+            other => {
+                return Err(format!("session {other:?} backend not yet wired"));
+            }
+        };
+
+        // Forward backend events to ingest worker
+        {
+            let writer = writer.clone();
+            glib::MainContext::default().spawn_local(async move {
+                while let Ok(ev) = events_rx.recv().await {
+                    match ev {
+                        BackendEvent::Changed(content) => writer.ingest(content),
+                        BackendEvent::Unavailable(reason) => {
+                            log::warn!("clipboard backend unavailable: {reason}");
+                        }
+                        BackendEvent::Available => log::info!("clipboard backend available"),
+                    }
+                }
+            });
+        }
+
+        let on_select = {
+            let backend = backend.clone();
+            let reader = reader.clone();
+            let writer = writer.clone();
+            Rc::new(
+                move |summary: clipd_core::ItemSummary, _target, _paste: bool| {
+                    let backend = backend.clone();
+                    let reader = reader.clone();
+                    let writer = writer.clone();
+                    glib::MainContext::default().spawn_local(async move {
+                        let Ok(Some(detail)) = reader.load_full(summary.id) else {
+                            return;
+                        };
+                        let content = match detail.summary.kind {
+                            clipd_core::ItemKind::Text => {
+                                let Some(text) = detail.text else { return };
+                                crate::backend::ClipContent::Text(text)
+                            }
+                            clipd_core::ItemKind::Image => {
+                                let Some(rel) = detail.img_path else { return };
+                                let Ok(png) = std::fs::read(paths.data_dir.join(rel)) else {
+                                    return;
+                                };
+                                crate::backend::ClipContent::Image { png }
+                            }
+                        };
+                        let _ = backend.set(content).await;
+                        writer.touch(summary.id);
+                    });
+                },
+            )
+        };
+
+        let popup = PopupWindow::new(app, paths, reader, writer.clone(), config, on_select);
+
+        // Refresh open popup when store updates
+        {
+            let popup = popup.clone();
+            glib::MainContext::default().spawn_local(async move {
+                while change_rx.recv().await.is_ok() {
+                    popup.refresh_if_visible();
+                }
+            });
+        }
+
+        // Register `app.toggle` GAction with optional activation token parameter
+        let toggle_action = gio::SimpleAction::new("toggle", None);
+        {
+            let backend = backend.clone();
+            let popup = popup.clone();
+            toggle_action.connect_activate(move |_, _| {
+                let backend = backend.clone();
+                let popup = popup.clone();
+                let token = read_activation_token();
+                glib::MainContext::default().spawn_local(async move {
+                    if popup.is_visible() {
+                        popup.hide();
+                    } else {
+                        let target = backend.capture_target().await;
+                        popup.present_with_target(target, token.as_deref());
+                    }
+                });
+            });
+        }
+        app.add_action(&toggle_action);
+
+        let _hold = app.hold();
+        let _ = Duration::from_secs(0);
+        Ok(Self {
+            backend,
+            writer,
+            popup,
+            _hold,
+        })
+    }
+}
+
+#[cfg(feature = "gui")]
+fn toggle_popup(state: &Rc<RefCell<Option<AppRuntime>>>, token: Option<String>) {
+    let Some(rt) = state
+        .borrow()
+        .as_ref()
+        .map(|r| (r.backend.clone(), r.popup.clone()))
+    else {
+        return;
+    };
+    let (backend, popup) = rt;
+    glib::MainContext::default().spawn_local(async move {
+        if popup.is_visible() {
+            popup.hide();
+        } else {
+            let target = backend.capture_target().await;
+            popup.present_with_target(target, token.as_deref());
+        }
+    });
+}
+
+#[cfg(feature = "gui")]
+fn load_css() {
+    let provider = CssProvider::new();
+    provider.load_from_data(include_str!("../../../data/style.css"));
+    if let Some(display) = Display::default() {
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+#[cfg(not(feature = "gui"))]
+pub fn run_gtk_app(_start_hidden: bool) -> std::process::ExitCode {
+    enforce_secure_umask();
+    log::error!("clipd was built without the `gui` feature (libgtk-4-dev required)");
+    std::process::ExitCode::FAILURE
+}

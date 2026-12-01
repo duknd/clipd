@@ -1,24 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod app;
 mod backend;
+mod cli;
 mod ingest;
+mod toggle_remote;
+mod ui;
 
 use std::env;
 use std::process::ExitCode;
+
+use cli::{parse_args, CliAction, HELP_TEXT};
 
 fn main() -> ExitCode {
     env_logger::init();
 
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
-        println!("clipd {}", clipd_core::VERSION);
-        return ExitCode::SUCCESS;
-    }
+    let action = match parse_args(&args) {
+        Ok(a) => a,
+        Err(msg) => {
+            eprintln!("error: {msg}\n\n{HELP_TEXT}");
+            return ExitCode::FAILURE;
+        }
+    };
 
-    log::info!(
-        "clipd {} ({}) starting (not yet implemented)",
-        clipd_core::VERSION,
-        clipd_core::APP_ID
-    );
-    ExitCode::SUCCESS
+    match action {
+        CliAction::Version => {
+            println!("clipd {}", clipd_core::VERSION);
+            ExitCode::SUCCESS
+        }
+        CliAction::Help => {
+            print!("{HELP_TEXT}");
+            ExitCode::SUCCESS
+        }
+        CliAction::Toggle => {
+            if toggle_remote::try_remote_toggle() {
+                return ExitCode::SUCCESS;
+            }
+            app::run_gtk_app(false)
+        }
+        CliAction::Daemon => app::run_gtk_app(true),
+        CliAction::Quit | CliAction::Clear => app::run_gtk_app(true),
+        CliAction::Setup | CliAction::Unsetup => {
+            log::info!("setup/unsetup will be wired in phase 8");
+            ExitCode::SUCCESS
+        }
+    }
 }
