@@ -1,0 +1,9 @@
+/target/
+**/*.rs.bk
+*.deb
+*.rpm
+*.tar.gz
+*.zst
+.DS_Store
+.idea/
+.vscode/

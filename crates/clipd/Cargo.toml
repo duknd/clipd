@@ -1,0 +1,21 @@
+[package]
+name = "clipd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+default = []
+layer-shell = []
+
+[dependencies]
+async-channel.workspace = true
+clipd-core = { path = "../clipd-core" }
+env_logger.workspace = true
+gio.workspace = true
+glib.workspace = true
+gtk4.workspace = true
+libc.workspace = true
+log.workspace = true
