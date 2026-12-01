@@ -58,12 +58,14 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config xvfb xclip dbus-x11 sqlite3 python3
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config xvfb xclip xdotool dbus-x11 sqlite3 python3 libglib2.0-bin
       - uses: dtolnay/rust-toolchain@stable
       - name: Build clipd
-        run: cargo build -p clipd --locked
+        run: cargo build --workspace --locked
       - name: Run X11 E2E
         run: dbus-run-session -- bash scripts/e2e-x11.sh
+      - name: Run Popup Flow E2E
+        run: bash scripts/e2e-popup-flow.sh
       - name: Build release & measure low-memory daemon
         run: |
           cargo build --release --workspace --locked

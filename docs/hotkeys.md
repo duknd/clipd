@@ -15,14 +15,14 @@ Run `clipd --setup` (automatically triggered on first daemon start), then log ou
 Add to `~/.config/hypr/hyprland.conf`:
 ```ini
 bind = SUPER, V, exec, clipd --toggle
-windowrulev2 = float, class:^(io.github.duknd.Clipd)$
+windowrulev2 = float, class:^(io.github.duknd.ClipdPopup)$
 ```
 
 ## Sway
 Add to `~/.config/sway/config`:
 ```ini
 bindsym $mod+v exec clipd --toggle
-for_window [app_id="io.github.duknd.Clipd"] floating enable
+for_window [app_id="io.github.duknd.ClipdPopup"] floating enable
 ```
 
 ## XFCE / i3 / Other X11 DEs

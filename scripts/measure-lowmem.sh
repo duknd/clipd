@@ -121,14 +121,24 @@ measure_case() {
     DPID=\$!
     sleep 1
     awk '/^(Rss|Pss|Anonymous):/ {printf \"%s=%s \", \$1, \$2}' \"/proc/\${DPID}/smaps_rollup\" > \"${TMP_HOME}/idle-${count}\"
+
+    # Warm-up toggle (discard cold cache run), then measure 3 toggles
     \"${DAEMON_BIN}\" --toggle
-    sleep 1
-    if pgrep -x clipd-popup >/dev/null 2>&1; then
-      PPID_VAL=\$(pgrep -x clipd-popup | head -n1)
-      awk '/^(Rss|Pss|Anonymous):/ {printf \"%s=%s \", \$1, \$2}' \"/proc/\${PPID_VAL}/smaps_rollup\" > \"${TMP_HOME}/popup-${count}\" || true
-    fi
+    sleep 0.6
     \"${DAEMON_BIN}\" --toggle
-    sleep 0.5
+    sleep 0.3
+
+    for _ in 1 2 3; do
+      \"${DAEMON_BIN}\" --toggle
+      sleep 0.6
+      if [[ ! -f \"${TMP_HOME}/popup-${count}\" ]] && pgrep -x clipd-popup >/dev/null 2>&1; then
+        PPID_VAL=\$(pgrep -x clipd-popup | head -n1)
+        awk '/^(Rss|Pss|Anonymous):/ {printf \"%s=%s \", \$1, \$2}' \"/proc/\${PPID_VAL}/smaps_rollup\" > \"${TMP_HOME}/popup-${count}\" || true
+      fi
+      \"${DAEMON_BIN}\" --toggle
+      sleep 0.3
+    done
+
     awk '/^(Rss|Pss|Anonymous):/ {printf \"%s=%s \", \$1, \$2}' \"/proc/\${DPID}/smaps_rollup\" > \"${TMP_HOME}/after-${count}\"
     \"${DAEMON_BIN}\" --quit || kill \$DPID
     wait \$DPID 2>/dev/null || true
