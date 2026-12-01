@@ -24,7 +24,7 @@ Brainstorm: [brainstorm-261201-1103-clipd-linux-clipboard-manager-report.md](../
 | Phase | Name | Status |
 |-------|------|--------|
 | 1 | [Scaffold workspace](./phase-01-scaffold-workspace.md) | Done (local scaffold; build GTK4 chờ `libgtk-4-dev`) |
-| 2 | [Core store and settings](./phase-02-core-store-and-settings.md) | Pending |
+| 2 | [Core store and settings](./phase-02-core-store-and-settings.md) | Done |
 | 3 | [X11 backend](./phase-03-x11-backend.md) | Pending |
 | 4 | [GTK4 popup UI](./phase-04-gtk4-popup-ui.md) | Pending |
 | 5 | [Select and paste flow](./phase-05-select-and-paste-flow.md) | Pending |

@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Core store and settings"
-status: pending
+status: done
 priority: P1
 effort: "3d"
 dependencies: [1]
@@ -65,11 +65,11 @@ PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; PRAGMA user_version=1;
 8. Tests dùng `tempfile` (không đụng `~/.local/share`).
 
 ## Success Criteria
-- [ ] Test: dedup bump; pin giữ khi clear/TTL; TTL xoá ảnh + thumb; search "duong"/"tieng viet"/substring giữa URL; migration idempotent
-- [ ] Test bảo mật: file mode 0600/0700; sau delete, nội dung không còn trong `items_fts_*` shadow tables
-- [ ] `touch`/`pin` không làm FTS re-index (đo bằng test đếm thay đổi)
-- [ ] Bench: 10k item search < 20ms, 50k < 50ms
-- [ ] `cargo test -p clipd-core` xanh
+- [x] Test: dedup bump; pin giữ khi clear/TTL; TTL xoá ảnh + thumb; search "duong"/"tieng viet"/substring giữa URL; migration idempotent
+- [x] Test bảo mật: file mode 0600/0700; sau delete, nội dung không còn trong `items_fts_*` shadow tables
+- [x] `touch`/`pin` không làm FTS re-index (đo bằng test đếm thay đổi)
+- [x] Bench: 10k item search < 20ms, 50k < 50ms
+- [x] `cargo test -p clipd-core` xanh
 
 ## Risk Assessment
 - Trigram index lớn hơn (~3× text) → chấp nhận; text đã giới hạn 10 MiB/mục.

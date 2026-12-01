@@ -5,6 +5,28 @@
 //! This crate intentionally has zero GUI or display-server dependencies so it
 //! can be tested headlessly in any environment.
 
+pub mod config;
+pub mod error;
+pub mod fold;
+pub mod item;
+pub mod limits;
+pub mod paths;
+pub mod schema;
+pub mod search;
+pub mod store_reader;
+pub mod store_writer;
+pub mod ttl;
+
+pub use config::{Config, PasteKey, Theme};
+pub use error::{ClipdError, Result};
+pub use fold::{fold, make_preview};
+pub use item::{InsertOutcome, ItemDetail, ItemKind, ItemSummary, NewImageItem};
+pub use paths::AppPaths;
+pub use search::search_items;
+pub use store_reader::StoreReader;
+pub use store_writer::StoreWriter;
+pub use ttl::{purge_expired, TtlSetting};
+
 /// Application ID used for D-Bus, desktop entry, and GTK application registration.
 pub const APP_ID: &str = "io.github.duknd.Clipd";
 
