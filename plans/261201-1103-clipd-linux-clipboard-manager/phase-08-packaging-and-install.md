@@ -25,11 +25,11 @@ dependencies: [6, 7]
 ## Architecture
 - **Quyết định D4 (`gtk4-layer-shell`):** Dùng gói có sẵn của distro (không tự build `.so` + rpath):
   - `jammy` `.deb` (Ubuntu 22.04/24.04): không có layer-shell, build trên `ubuntu-22.04`.
-  - `layershell` `.deb` (Ubuntu/Kubuntu 24.10+): build trong container `ubuntu:26.04` với `--features layer-shell`, `Depends: libgtk-4-1, libgtk4-layer-shell0`.
+  - `layershell` `.deb` (Ubuntu/Kubuntu 26.04+): build trong container `ubuntu:26.04` với `--features layer-shell` (`[package.metadata.deb.variants.layershell]`, `Depends: $auto, libgtk-4-1, libgtk4-layer-shell0`).
   - `.rpm`: build trong container `fedora:latest` (`gtk4-devel`, `gtk4-layer-shell-devel`, `--features layer-shell`).
   - AUR: `depends=(gtk4 gtk4-layer-shell xdg-desktop-portal)`, `--features layer-shell`.
   - Tarball: build portable không có layer-shell.
-- CI kiểm tra thứ tự link thật trong `readelf -d target/release/clipd`: dòng `libgtk4-layer-shell` phải đứng trước `libwayland-client`.
+- CI kiểm tra thứ tự link thật trong `readelf -d target/release/clipd`: dòng `libgtk4-layer-shell` phải đứng trước `libgtk-4.so` (và `libwayland-client` nếu có mặt); `crates/clipd/build.rs` gắn link-arg sớm khi bật feature `layer-shell`.
 - AUR: `packaging/aur/PKGBUILD` (build from source tag).
 - Tarball: binary build trên 24.04 + data + extension + `install.sh`/`uninstall.sh` (prefix `~/.local` hoặc `/usr/local`; `uninstall.sh` gọi `clipd --unsetup`).
 - Runtime deps: gtk4, xdg-desktop-portal (+ gtk4-layer-shell trên distro có sẵn).

@@ -5,7 +5,7 @@
 | Distribution | Package | Layer-shell overlay |
 |---|---|---|
 | Ubuntu 22.04 / 24.04 (GNOME / X11) | `clipd_*_jammy.deb` | No |
-| Ubuntu / Kubuntu 24.10+ (KDE Plasma 6 / wlroots) | `clipd_*_layershell.deb` | Yes |
+| Ubuntu / Kubuntu 26.04+ (KDE Plasma 6 / wlroots) | `clipd_*_layershell.deb` | Yes |
 | Fedora / RHEL | `clipd-*.rpm` | Yes |
 | Arch Linux | `packaging/aur/PKGBUILD` | Yes |
 | Other Linux (portable) | `clipd-linux-x86_64.tar.gz` | No |

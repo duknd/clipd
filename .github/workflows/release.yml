@@ -44,15 +44,20 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Install cargo-deb
         run: cargo install cargo-deb --locked
-      - name: Build, verify link order, and package .deb (24.10+)
+      - name: Build, verify link order, and package .deb (26.04+)
         run: |
           cargo build --release --locked -p clipd --features layer-shell
-          L_LS="$(readelf -d target/release/clipd | grep -n 'libgtk4-layer-shell' | cut -d: -f1 | head -n1)"
-          L_WL="$(readelf -d target/release/clipd | grep -n 'libwayland-client' | cut -d: -f1 | head -n1)"
-          test -n "$L_LS" && test -n "$L_WL" && test "$L_LS" -lt "$L_WL"
-          cargo deb -p clipd --no-build --locked --deb-depends "libgtk-4-1, libgtk4-layer-shell0" -- --features layer-shell
+          NEEDED="$(readelf -d target/release/clipd | grep NEEDED)"
+          echo "$NEEDED"
+          L_LS=$(grep -n 'libgtk4-layer-shell' <<<"$NEEDED" | cut -d: -f1 | head -n1)
+          L_GTK=$(grep -n 'libgtk-4\.so' <<<"$NEEDED" | cut -d: -f1 | head -n1)
+          L_WL=$(grep -n 'libwayland-client' <<<"$NEEDED" | cut -d: -f1 | head -n1)
+          test -n "$L_LS" && test -n "$L_GTK" && test "$L_LS" -lt "$L_GTK"
+          [ -z "$L_WL" ] || test "$L_LS" -lt "$L_WL"
+          cargo deb -p clipd --variant layershell --no-build --locked
           mkdir -p artifacts
           for f in target/debian/*.deb; do mv "$f" "artifacts/$(basename "${f%.deb}")-layershell.deb"; done
+          dpkg-deb -f artifacts/*-layershell.deb Depends | grep -q libgtk4-layer-shell0
       - uses: actions/upload-artifact@v4
         with:
           name: clipd-deb-layershell
@@ -74,9 +79,13 @@ jobs:
       - name: Build, verify link order, and package .rpm
         run: |
           cargo build --release --locked -p clipd --features layer-shell
-          L_LS="$(readelf -d target/release/clipd | grep -n 'libgtk4-layer-shell' | cut -d: -f1 | head -n1)"
-          L_WL="$(readelf -d target/release/clipd | grep -n 'libwayland-client' | cut -d: -f1 | head -n1)"
-          test -n "$L_LS" && test -n "$L_WL" && test "$L_LS" -lt "$L_WL"
+          NEEDED="$(readelf -d target/release/clipd | grep NEEDED)"
+          echo "$NEEDED"
+          L_LS=$(grep -n 'libgtk4-layer-shell' <<<"$NEEDED" | cut -d: -f1 | head -n1)
+          L_GTK=$(grep -n 'libgtk-4\.so' <<<"$NEEDED" | cut -d: -f1 | head -n1)
+          L_WL=$(grep -n 'libwayland-client' <<<"$NEEDED" | cut -d: -f1 | head -n1)
+          test -n "$L_LS" && test -n "$L_GTK" && test "$L_LS" -lt "$L_GTK"
+          [ -z "$L_WL" ] || test "$L_LS" -lt "$L_WL"
           cargo generate-rpm -p crates/clipd
       - uses: actions/upload-artifact@v4
         with:

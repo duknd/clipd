@@ -50,6 +50,9 @@ assets = [
     ["../../extension/schemas/org.gnome.shell.extensions.clipd.gschema.xml", "usr/share/glib-2.0/schemas/", "644"],
 ]
 
+[package.metadata.deb.variants.layershell]
+depends = "$auto, libgtk-4-1, libgtk4-layer-shell0"
+
 [package.metadata.generate-rpm]
 assets = [
     { source = "target/release/clipd", dest = "/usr/bin/clipd", mode = "755" },
