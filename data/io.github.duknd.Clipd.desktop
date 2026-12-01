@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=clipd
+Comment=Lightweight Linux clipboard history manager
+Exec=/usr/bin/clipd --toggle
+Icon=io.github.duknd.Clipd
+Terminal=false
+Categories=Utility;
+DBusActivatable=true
+NoDisplay=true
+StartupNotify=true

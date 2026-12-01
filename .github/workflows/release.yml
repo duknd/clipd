@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-deb:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config dpkg-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-deb
+        run: cargo install cargo-deb --locked
+      - name: Build .deb
+        run: cargo deb -p clipd --locked
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clipd-deb
+          path: target/debian/*.deb
+
+  build-rpm-and-tarball:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config rpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-generate-rpm
+        run: cargo install cargo-generate-rpm --locked
+      - name: Build release binary
+        run: cargo build --release --locked -p clipd
+      - name: Build .rpm
+        run: cargo generate-rpm -p crates/clipd
+      - name: Build tarball
+        run: |
+          mkdir -p dist/clipd-linux-x86_64
+          cp target/release/clipd dist/clipd-linux-x86_64/
+          cp -r data extension LICENSE README.md dist/clipd-linux-x86_64/
+          cp packaging/tarball/install.sh packaging/tarball/uninstall.sh dist/clipd-linux-x86_64/
+          tar -C dist -czf clipd-linux-x86_64.tar.gz clipd-linux-x86_64
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: clipd-packages
+          path: |
+            target/generate-rpm/*.rpm
+            clipd-linux-x86_64.tar.gz

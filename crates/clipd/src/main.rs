@@ -6,6 +6,7 @@ mod cli;
 mod ingest;
 mod notify;
 mod paste_flow;
+mod setup;
 mod terminal_match;
 mod toggle_remote;
 mod ui;
@@ -44,9 +45,31 @@ fn main() -> ExitCode {
         }
         CliAction::Daemon => app::run_gtk_app(true),
         CliAction::Quit | CliAction::Clear => app::run_gtk_app(true),
-        CliAction::Setup | CliAction::Unsetup => {
-            log::info!("setup/unsetup will be wired in phase 8");
-            ExitCode::SUCCESS
+        CliAction::Setup => {
+            match clipd_core::AppPaths::from_env().and_then(|p| Ok(setup::run_setup(&p))) {
+                Ok(Ok(())) => ExitCode::SUCCESS,
+                Ok(Err(e)) => {
+                    eprintln!("setup failed: {e}");
+                    ExitCode::FAILURE
+                }
+                Err(e) => {
+                    eprintln!("setup failed: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        CliAction::Unsetup => {
+            match clipd_core::AppPaths::from_env().and_then(|p| Ok(setup::run_unsetup(&p))) {
+                Ok(Ok(())) => ExitCode::SUCCESS,
+                Ok(Err(e)) => {
+                    eprintln!("unsetup failed: {e}");
+                    ExitCode::FAILURE
+                }
+                Err(e) => {
+                    eprintln!("unsetup failed: {e}");
+                    ExitCode::FAILURE
+                }
+            }
         }
     }
 }

@@ -1,0 +1,37 @@
+# Maintainer: duknd <duknd@users.noreply.github.com>
+pkgname=clipd
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Lightweight Linux clipboard history manager (Rust + GTK4)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/duknd/clipd"
+license=('GPL-3.0-or-later')
+depends=('gtk4' 'xdg-desktop-portal')
+optdepends=('gtk4-layer-shell: overlay popup support on KDE/wlroots')
+makedepends=('cargo' 'pkgconf')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  cargo build --release --locked -p clipd
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 "target/release/clipd" "$pkgdir/usr/bin/clipd"
+  install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "data/io.github.duknd.Clipd.desktop" "$pkgdir/usr/share/applications/io.github.duknd.Clipd.desktop"
+  install -Dm644 "data/io.github.duknd.Clipd.service" "$pkgdir/usr/share/dbus-1/services/io.github.duknd.Clipd.service"
+  install -Dm644 "data/clipd-autostart.desktop" "$pkgdir/etc/xdg/autostart/clipd-autostart.desktop"
+  install -Dm644 "data/icons/io.github.duknd.Clipd.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.duknd.Clipd.svg"
+
+  install -d "$pkgdir/usr/share/gnome-shell/extensions/clipd-legacy@duknd.github.io"
+  install -Dm644 extension/clipd-legacy@duknd.github.io/* "$pkgdir/usr/share/gnome-shell/extensions/clipd-legacy@duknd.github.io/"
+
+  install -d "$pkgdir/usr/share/gnome-shell/extensions/clipd@duknd.github.io"
+  install -Dm644 extension/clipd@duknd.github.io/* "$pkgdir/usr/share/gnome-shell/extensions/clipd@duknd.github.io/"
+
+  install -Dm644 "extension/schemas/org.gnome.shell.extensions.clipd.gschema.xml" \
+    "$pkgdir/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.clipd.gschema.xml"
+}

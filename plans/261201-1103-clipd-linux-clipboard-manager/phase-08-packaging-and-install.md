@@ -1,7 +1,7 @@
 ---
 phase: 8
 title: "Packaging and install"
-status: pending
+status: done
 priority: P2
 effort: "4d"
 dependencies: [6, 7]

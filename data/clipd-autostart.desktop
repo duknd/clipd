@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=clipd Daemon
+Comment=Start clipd clipboard history watcher on login
+Exec=clipd --daemon
+Icon=io.github.duknd.Clipd
+Terminal=false
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

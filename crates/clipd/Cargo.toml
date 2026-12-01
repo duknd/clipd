@@ -24,7 +24,9 @@ libc.workspace = true
 log.workspace = true
 oneshot.workspace = true
 png.workspace = true
+serde.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 wayland-client.workspace = true
 wayland-protocols.workspace = true
 wayland-protocols-wlr.workspace = true
@@ -33,3 +35,33 @@ x11rb.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
+
+[package.metadata.deb]
+maintainer = "duknd <duknd@users.noreply.github.com>"
+copyright = "2026, duknd"
+license-file = ["../../LICENSE", "0"]
+depends = "$auto, libgtk-4-1"
+section = "utils"
+priority = "optional"
+assets = [
+    ["target/release/clipd", "usr/bin/", "755"],
+    ["../../data/io.github.duknd.Clipd.desktop", "usr/share/applications/", "644"],
+    ["../../data/io.github.duknd.Clipd.service", "usr/share/dbus-1/services/", "644"],
+    ["../../data/clipd-autostart.desktop", "etc/xdg/autostart/", "644"],
+    ["../../data/icons/io.github.duknd.Clipd.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../extension/clipd-legacy@duknd.github.io/*", "usr/share/gnome-shell/extensions/clipd-legacy@duknd.github.io/", "644"],
+    ["../../extension/clipd@duknd.github.io/*", "usr/share/gnome-shell/extensions/clipd@duknd.github.io/", "644"],
+    ["../../extension/schemas/org.gnome.shell.extensions.clipd.gschema.xml", "usr/share/glib-2.0/schemas/", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+    { source = "target/release/clipd", dest = "/usr/bin/clipd", mode = "755" },
+    { source = "../../data/io.github.duknd.Clipd.desktop", dest = "/usr/share/applications/io.github.duknd.Clipd.desktop", mode = "644" },
+    { source = "../../data/io.github.duknd.Clipd.service", dest = "/usr/share/dbus-1/services/io.github.duknd.Clipd.service", mode = "644" },
+    { source = "../../data/clipd-autostart.desktop", dest = "/etc/xdg/autostart/clipd-autostart.desktop", mode = "644", config = true },
+    { source = "../../data/icons/io.github.duknd.Clipd.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.duknd.Clipd.svg", mode = "644" },
+    { source = "../../extension/clipd-legacy@duknd.github.io/*", dest = "/usr/share/gnome-shell/extensions/clipd-legacy@duknd.github.io/", mode = "644" },
+    { source = "../../extension/clipd@duknd.github.io/*", dest = "/usr/share/gnome-shell/extensions/clipd@duknd.github.io/", mode = "644" },
+    { source = "../../extension/schemas/org.gnome.shell.extensions.clipd.gschema.xml", dest = "/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.clipd.gschema.xml", mode = "644" },
+]
