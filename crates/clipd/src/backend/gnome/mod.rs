@@ -16,11 +16,13 @@ use crate::backend::{BackendError, BackendEvent, ClipContent, PasteOutcome, Targ
 use self::lifecycle::watch_extension_lifecycle;
 use self::proxy::GnomeProxy;
 
+type UnwatchSlot = Rc<RefCell<Option<Box<dyn FnOnce()>>>>;
+
 /// Main-loop handle for the GNOME Shell extension bridge.
 #[derive(Clone)]
 pub struct GnomeBackend {
     proxy: Rc<RefCell<Option<GnomeProxy>>>,
-    unwatch: Rc<RefCell<Option<Box<dyn FnOnce()>>>>,
+    unwatch: UnwatchSlot,
 }
 
 impl GnomeBackend {

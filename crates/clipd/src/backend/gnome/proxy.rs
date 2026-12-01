@@ -8,7 +8,8 @@ use gio::prelude::*;
 use log::{debug, warn};
 
 use crate::backend::{
-    AppIdentity, BackendError, BackendEvent, ClipContent, PasteOutcome, Target, TargetId,
+    choose_format, AppIdentity, BackendError, BackendEvent, ClipContent, ClipFormat, PasteOutcome,
+    Target, TargetId,
 };
 
 pub const SHELL_BUS_NAME: &str = "io.github.duknd.Clipd.Shell";
@@ -174,9 +175,7 @@ impl GnomeProxy {
             if sig_name.as_deref() != Some("ClipboardChanged") {
                 return None;
             }
-            let Some(params) = values.get(3).and_then(|v| v.get::<glib::Variant>().ok()) else {
-                return None;
-            };
+            let params = values.get(3).and_then(|v| v.get::<glib::Variant>().ok())?;
             let mimes: Vec<String> = params.child_value(0).get().unwrap_or_default();
             let Some((chosen, is_image)) = pick_gnome_mime(&mimes) else {
                 debug!("GNOME ClipboardChanged had no supported mime: {mimes:?}");
@@ -211,15 +210,15 @@ impl GnomeProxy {
 }
 
 pub(crate) fn pick_gnome_mime(mimes: &[String]) -> Option<(String, bool)> {
-    if mimes.iter().any(|m| m == "image/png") {
-        return Some(("image/png".into(), true));
+    let text_mime = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
+        .into_iter()
+        .find(|c| mimes.iter().any(|m| m == c));
+    let has_png = mimes.iter().any(|m| m == "image/png");
+
+    match choose_format(text_mime.is_some(), has_png)? {
+        ClipFormat::Text => Some((text_mime?.into(), false)),
+        ClipFormat::Image => Some(("image/png".into(), true)),
     }
-    for candidate in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
-        if mimes.iter().any(|m| m == candidate) {
-            return Some((candidate.into(), false));
-        }
-    }
-    None
 }
 
 fn non_empty(s: String) -> Option<String> {
@@ -235,12 +234,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn prefers_png_over_utf8_mime() {
+    fn prefers_text_over_png_mime() {
         let mimes = vec![
             "text/plain".to_string(),
             "image/png".to_string(),
             "text/plain;charset=utf-8".to_string(),
         ];
-        assert_eq!(pick_gnome_mime(&mimes), Some(("image/png".into(), true)));
+        assert_eq!(
+            pick_gnome_mime(&mimes),
+            Some(("text/plain;charset=utf-8".into(), false))
+        );
+        assert_eq!(
+            pick_gnome_mime(&["image/png".to_string()]),
+            Some(("image/png".into(), true))
+        );
     }
 }

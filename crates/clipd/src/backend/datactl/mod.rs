@@ -2,40 +2,38 @@
 
 //! Wayland data-control backend (`ext-data-control-v1` primary, `zwlr-data-control-v1` fallback).
 
+mod dispatch_ext;
+mod dispatch_wlr;
 pub mod pipe_io;
 pub mod portal_paste;
+mod registry;
 pub mod source;
 pub mod toplevel;
 pub mod vkbd;
 pub mod watch;
 
 use std::collections::HashMap;
+use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 use calloop::channel::{self, Event as ChannelEvent};
 use calloop::EventLoop;
 use calloop_wayland_source::WaylandSource;
-use log::{error, info, warn};
-use wayland_client::protocol::wl_registry::{self, WlRegistry};
-use wayland_client::protocol::wl_seat::{self, WlSeat};
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
+use log::{error, info};
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::ext::data_control::v1::client::{
-    ext_data_control_device_v1::{self, ExtDataControlDeviceV1},
+    ext_data_control_device_v1::ExtDataControlDeviceV1,
     ext_data_control_manager_v1::ExtDataControlManagerV1,
-    ext_data_control_offer_v1::{self, ExtDataControlOfferV1},
-    ext_data_control_source_v1::{self, ExtDataControlSourceV1},
+    ext_data_control_source_v1::ExtDataControlSourceV1,
 };
 use wayland_protocols_wlr::data_control::v1::client::{
-    zwlr_data_control_device_v1::{self, ZwlrDataControlDeviceV1},
+    zwlr_data_control_device_v1::ZwlrDataControlDeviceV1,
     zwlr_data_control_manager_v1::ZwlrDataControlManagerV1,
-    zwlr_data_control_offer_v1::{self, ZwlrDataControlOfferV1},
-    zwlr_data_control_source_v1::{self, ZwlrDataControlSourceV1},
+    zwlr_data_control_source_v1::ZwlrDataControlSourceV1,
 };
-use wayland_protocols_wlr::foreign_toplevel::v1::client::{
-    zwlr_foreign_toplevel_handle_v1::{self, ZwlrForeignToplevelHandleV1},
-    zwlr_foreign_toplevel_manager_v1::{self, ZwlrForeignToplevelManagerV1},
-};
+use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
 
 use crate::backend::thread_handle::{BackendCmd, ThreadHandle};
 use crate::backend::{BackendError, BackendEvent, PasteOutcome};
@@ -44,7 +42,6 @@ use self::source::SourceState;
 use self::toplevel::ToplevelTracker;
 use self::vkbd::paste_via_virtual_keyboard;
 use self::vkbd::proto::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
-use self::vkbd::proto::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 use self::watch::{as_borrowed_fd, create_pipe, spawn_pipe_reader, OfferCollector};
 
 /// Spawn the Wayland data-control backend thread and return its async handle.
@@ -67,7 +64,7 @@ pub fn spawn(events_tx: async_channel::Sender<BackendEvent>) -> Result<ThreadHan
     Ok(ThreadHandle::new(cmd_tx))
 }
 
-struct WaylandState {
+pub(super) struct WaylandState {
     conn: Connection,
     qh: QueueHandle<Self>,
     events_tx: async_channel::Sender<BackendEvent>,
@@ -85,6 +82,25 @@ struct WaylandState {
     toplevels: ToplevelTracker,
     vkbd_mgr: Option<ZwpVirtualKeyboardManagerV1>,
     should_stop: bool,
+}
+
+pub(super) fn handle_selection_offer(
+    state: &WaylandState,
+    collector: Option<Arc<Mutex<OfferCollector>>>,
+    receive: impl FnOnce(String, BorrowedFd<'_>),
+) {
+    if state.source_state.active {
+        return;
+    }
+    let Some(c) = collector else { return };
+    let chosen = c.lock().ok().and_then(|g| g.pick_preferred());
+    if let Some((mime, is_image, max_bytes)) = chosen {
+        if let Ok((r_fd, w_fd)) = create_pipe() {
+            receive(mime, as_borrowed_fd(&w_fd));
+            drop(w_fd);
+            spawn_pipe_reader(r_fd, is_image, max_bytes, state.events_tx.clone());
+        }
+    }
 }
 
 fn run_wayland_loop(
@@ -184,19 +200,17 @@ fn run_wayland_loop(
 fn handle_cmd(state: &mut WaylandState, cmd: BackendCmd) {
     match cmd {
         BackendCmd::Set { content, reply } => {
-            let mimes = {
-                state.source_state.set_active(content);
-                state.source_state.offered_mimes()
-            };
+            let gen = state.source_state.set_active(content);
+            let mimes = state.source_state.offered_mimes();
             if let (Some(ext_mgr), Some(ext_dev)) = (&state.ext_mgr, &state.ext_dev) {
-                let src = ext_mgr.create_data_source(&state.qh, ());
+                let src = ext_mgr.create_data_source(&state.qh, gen);
                 for mime in mimes {
                     src.offer(mime.to_string());
                 }
                 ext_dev.set_selection(Some(&src));
                 state.ext_source = Some(src);
             } else if let (Some(wlr_mgr), Some(wlr_dev)) = (&state.wlr_mgr, &state.wlr_dev) {
-                let src = wlr_mgr.create_data_source(&state.qh, ());
+                let src = wlr_mgr.create_data_source(&state.qh, gen);
                 for mime in mimes {
                     src.offer(mime.to_string());
                 }
@@ -236,350 +250,11 @@ fn handle_cmd(state: &mut WaylandState, cmd: BackendCmd) {
                 let res = paste_via_virtual_keyboard(&state.conn, &state.qh, vkbd_mgr, seat, key);
                 let _ = reply.try_send(res);
             } else {
-                // Signal caller to fall back to KDE RemoteDesktop portal or copy+notify
                 let _ = reply.try_send(Ok(PasteOutcome::Unsupported));
             }
         }
         BackendCmd::Shutdown => {
             state.should_stop = true;
         }
-    }
-}
-
-impl Dispatch<WlRegistry, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        registry: &WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-    ) {
-        if let wl_registry::Event::Global {
-            name,
-            interface,
-            version,
-        } = event
-        {
-            match interface.as_str() {
-                "wl_seat" if state.seat.is_none() => {
-                    state.seat = Some(registry.bind::<WlSeat, _, _>(name, version.min(7), qh, ()));
-                }
-                "ext_data_control_manager_v1" if state.ext_mgr.is_none() => {
-                    state.ext_mgr = Some(registry.bind::<ExtDataControlManagerV1, _, _>(
-                        name,
-                        version.min(1),
-                        qh,
-                        (),
-                    ));
-                }
-                "zwlr_data_control_manager_v1" if state.wlr_mgr.is_none() => {
-                    state.wlr_mgr = Some(registry.bind::<ZwlrDataControlManagerV1, _, _>(
-                        name,
-                        version.min(2),
-                        qh,
-                        (),
-                    ));
-                }
-                "zwlr_foreign_toplevel_manager_v1" if state.toplevel_mgr.is_none() => {
-                    state.toplevel_mgr = Some(registry.bind::<ZwlrForeignToplevelManagerV1, _, _>(
-                        name,
-                        version.min(3),
-                        qh,
-                        (),
-                    ));
-                }
-                "zwp_virtual_keyboard_manager_v1" if state.vkbd_mgr.is_none() => {
-                    state.vkbd_mgr = Some(registry.bind::<ZwpVirtualKeyboardManagerV1, _, _>(
-                        name,
-                        version.min(1),
-                        qh,
-                        (),
-                    ));
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
-impl Dispatch<WlSeat, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &WlSeat,
-        _: wl_seat::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<ExtDataControlManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &ExtDataControlManagerV1,
-        _: wayland_protocols::ext::data_control::v1::client::ext_data_control_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<ExtDataControlDeviceV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _: &ExtDataControlDeviceV1,
-        event: ext_data_control_device_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            ext_data_control_device_v1::Event::DataOffer { id } => {
-                state.ext_offers.insert(
-                    id.id().protocol_id(),
-                    Arc::new(Mutex::new(OfferCollector::default())),
-                );
-            }
-            ext_data_control_device_v1::Event::Selection { id } => {
-                let Some(offer) = id else { return };
-                let oid = offer.id().protocol_id();
-                let collector = state.ext_offers.remove(&oid);
-                if state.source_state.active {
-                    offer.destroy();
-                    return;
-                }
-                if let Some(c) = collector {
-                    let chosen = c.lock().ok().and_then(|g| g.pick_preferred());
-                    if let Some((mime, is_image, max_bytes)) = chosen {
-                        if let Ok((r_fd, w_fd)) = create_pipe() {
-                            offer.receive(mime, as_borrowed_fd(&w_fd));
-                            drop(w_fd);
-                            spawn_pipe_reader(r_fd, is_image, max_bytes, state.events_tx.clone());
-                        }
-                    }
-                }
-                offer.destroy();
-            }
-            ext_data_control_device_v1::Event::Finished => {
-                warn!("ext-data-control device finished");
-            }
-            _ => {}
-        }
-    }
-
-    wayland_client::event_created_child!(WaylandState, ExtDataControlDeviceV1, [
-        ext_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ExtDataControlOfferV1, ())
-    ]);
-}
-
-impl Dispatch<ExtDataControlOfferV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        offer: &ExtDataControlOfferV1,
-        event: ext_data_control_offer_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let ext_data_control_offer_v1::Event::Offer { mime_type } = event {
-            if let Some(c) = state.ext_offers.get(&offer.id().protocol_id()) {
-                if let Ok(mut g) = c.lock() {
-                    g.push_mime(mime_type);
-                }
-            }
-        }
-    }
-}
-
-impl Dispatch<ExtDataControlSourceV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _: &ExtDataControlSourceV1,
-        event: ext_data_control_source_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            ext_data_control_source_v1::Event::Send { mime_type, fd } => {
-                state.source_state.handle_send(&mime_type, fd);
-            }
-            ext_data_control_source_v1::Event::Cancelled => {
-                state.source_state.cancel();
-                state.ext_source = None;
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<ZwlrDataControlManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &ZwlrDataControlManagerV1,
-        _: wayland_protocols_wlr::data_control::v1::client::zwlr_data_control_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<ZwlrDataControlDeviceV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _: &ZwlrDataControlDeviceV1,
-        event: zwlr_data_control_device_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            zwlr_data_control_device_v1::Event::DataOffer { id } => {
-                state.wlr_offers.insert(
-                    id.id().protocol_id(),
-                    Arc::new(Mutex::new(OfferCollector::default())),
-                );
-            }
-            zwlr_data_control_device_v1::Event::Selection { id } => {
-                let Some(offer) = id else { return };
-                let oid = offer.id().protocol_id();
-                let collector = state.wlr_offers.remove(&oid);
-                if state.source_state.active {
-                    offer.destroy();
-                    return;
-                }
-                if let Some(c) = collector {
-                    let chosen = c.lock().ok().and_then(|g| g.pick_preferred());
-                    if let Some((mime, is_image, max_bytes)) = chosen {
-                        if let Ok((r_fd, w_fd)) = create_pipe() {
-                            offer.receive(mime, as_borrowed_fd(&w_fd));
-                            drop(w_fd);
-                            spawn_pipe_reader(r_fd, is_image, max_bytes, state.events_tx.clone());
-                        }
-                    }
-                }
-                offer.destroy();
-            }
-            zwlr_data_control_device_v1::Event::Finished => {
-                warn!("zwlr-data-control device finished");
-            }
-            _ => {}
-        }
-    }
-
-    wayland_client::event_created_child!(WaylandState, ZwlrDataControlDeviceV1, [
-        zwlr_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ZwlrDataControlOfferV1, ())
-    ]);
-}
-
-impl Dispatch<ZwlrDataControlOfferV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        offer: &ZwlrDataControlOfferV1,
-        event: zwlr_data_control_offer_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let zwlr_data_control_offer_v1::Event::Offer { mime_type } = event {
-            if let Some(c) = state.wlr_offers.get(&offer.id().protocol_id()) {
-                if let Ok(mut g) = c.lock() {
-                    g.push_mime(mime_type);
-                }
-            }
-        }
-    }
-}
-
-impl Dispatch<ZwlrDataControlSourceV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        _: &ZwlrDataControlSourceV1,
-        event: zwlr_data_control_source_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            zwlr_data_control_source_v1::Event::Send { mime_type, fd } => {
-                state.source_state.handle_send(&mime_type, fd);
-            }
-            zwlr_data_control_source_v1::Event::Cancelled => {
-                state.source_state.cancel();
-                state.wlr_source = None;
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &ZwlrForeignToplevelManagerV1,
-        _: zwlr_foreign_toplevel_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-
-    wayland_client::event_created_child!(WaylandState, ZwlrForeignToplevelManagerV1, [
-        zwlr_foreign_toplevel_manager_v1::EVT_TOPLEVEL_OPCODE => (ZwlrForeignToplevelHandleV1, ())
-    ]);
-}
-
-impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for WaylandState {
-    fn event(
-        state: &mut Self,
-        handle: &ZwlrForeignToplevelHandleV1,
-        event: zwlr_foreign_toplevel_handle_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let key = handle.id().protocol_id() as usize;
-        match event {
-            zwlr_foreign_toplevel_handle_v1::Event::AppId { app_id } => {
-                let _ = state.toplevels.register(key);
-                state.toplevels.set_app_id(key, app_id);
-            }
-            zwlr_foreign_toplevel_handle_v1::Event::State { state: raw } => {
-                state.toplevels.set_states(key, &raw);
-            }
-            zwlr_foreign_toplevel_handle_v1::Event::Closed => {
-                state.toplevels.remove(key);
-                handle.destroy();
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<ZwpVirtualKeyboardManagerV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &ZwpVirtualKeyboardManagerV1,
-        _: self::vkbd::proto::zwp_virtual_keyboard_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<ZwpVirtualKeyboardV1, ()> for WaylandState {
-    fn event(
-        _: &mut Self,
-        _: &ZwpVirtualKeyboardV1,
-        _: self::vkbd::proto::zwp_virtual_keyboard_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
     }
 }

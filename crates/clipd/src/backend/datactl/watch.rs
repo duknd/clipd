@@ -8,7 +8,7 @@ use std::thread;
 use clipd_core::limits::{MAX_IMAGE_BYTES, MAX_TEXT_BYTES};
 use log::{debug, warn};
 
-use crate::backend::{BackendError, BackendEvent, ClipContent};
+use crate::backend::{choose_format, BackendError, BackendEvent, ClipContent, ClipFormat};
 
 use super::pipe_io::{read_fd_bounded, PIPE_TIMEOUT};
 
@@ -26,15 +26,15 @@ impl OfferCollector {
     }
 
     pub fn pick_preferred(&self) -> Option<(String, bool, usize)> {
-        if self.mimes.iter().any(|m| m == "image/png") {
-            return Some(("image/png".into(), true, MAX_IMAGE_BYTES));
+        let text_mime = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
+            .into_iter()
+            .find(|c| self.mimes.iter().any(|m| m == c));
+        let has_png = self.mimes.iter().any(|m| m == "image/png");
+
+        match choose_format(text_mime.is_some(), has_png)? {
+            ClipFormat::Text => Some((text_mime?.into(), false, MAX_TEXT_BYTES)),
+            ClipFormat::Image => Some(("image/png".into(), true, MAX_IMAGE_BYTES)),
         }
-        for candidate in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
-            if self.mimes.iter().any(|m| m == candidate) {
-                return Some((candidate.into(), false, MAX_TEXT_BYTES));
-            }
-        }
-        None
     }
 }
 

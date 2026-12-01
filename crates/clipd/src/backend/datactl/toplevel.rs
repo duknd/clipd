@@ -47,8 +47,8 @@ impl ToplevelTracker {
     }
 
     pub fn set_states(&mut self, handle_key: usize, raw_states: &[u8]) {
-        let activated = raw_states.chunks_exact(4).any(|chunk| {
-            let val = u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        let activated = raw_states.as_chunks::<4>().0.iter().any(|&chunk| {
+            let val = u32::from_ne_bytes(chunk);
             val == u32::from(ToplevelState::Activated)
         });
         if let Some(&id) = self.by_ptr.get(&handle_key) {

@@ -56,6 +56,7 @@ class ClipdBridgeExtension {
         this._lastSetMonoUs = 0;
         this._settings = null;
         this._keybindingActive = false;
+        this._vkbd = null;
     }
 
     enable() {
@@ -130,6 +131,7 @@ class ClipdBridgeExtension {
         this._daemonOwner = null;
         this._ownSource = null;
         this._settings = null;
+        this._vkbd = null;
     }
 
     _requireDaemon(invocation) {
@@ -186,7 +188,7 @@ class ClipdBridgeExtension {
         sel.transfer_async(
             Meta.SelectionType.SELECTION_CLIPBOARD,
             mime,
-            limit,
+            limit + 1,
             stream,
             cancellable,
             (_source, res) => {
@@ -325,10 +327,13 @@ class ClipdBridgeExtension {
     }
 
     _emitPasteKey(key) {
-        const backend =
-            global.stage?.context?.get_backend?.() ?? Clutter.get_default_backend();
-        const seat = backend.get_default_seat();
-        const vkbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        if (!this._vkbd) {
+            const backend =
+                global.stage?.context?.get_backend?.() ?? Clutter.get_default_backend();
+            const seat = backend.get_default_seat();
+            this._vkbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        }
+        const vkbd = this._vkbd;
         const now = Clutter.get_current_event_time() * 1000;
 
         const press = kv => vkbd.notify_keyval(now, kv, Clutter.KeyState.PRESSED);
