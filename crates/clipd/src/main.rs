@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod backend;
+mod ingest;
+
 use std::env;
 use std::process::ExitCode;
 

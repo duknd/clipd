@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "X11 backend"
-status: pending
+status: done
 priority: P1
 effort: "4d"
 dependencies: [2]

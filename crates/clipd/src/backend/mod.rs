@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Clipboard and window-automation backend abstraction.
+
+use clipd_core::PasteKey;
+use thiserror::Error;
+
+pub mod detect;
+pub mod thread_handle;
+pub mod x11;
+
+/// Clipboard payload transferred between backends and the core store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClipContent {
+    Text(String),
+    Image { png: Vec<u8> },
+}
+
+/// Window application identifiers used to match terminal paste rules.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AppIdentity {
+    pub class: Option<String>,
+    pub instance: Option<String>,
+    pub app_id: Option<String>,
+}
+
+/// Platform-specific handle for the window that was active before the popup opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetId {
+    X11Window(u32),
+    MetaWindow(u64),
+    WaylandToplevel(u64),
+}
+
+/// Captured target window metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub id: TargetId,
+    pub app: AppIdentity,
+}
+
+/// Events emitted by a clipboard backend toward the application loop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackendEvent {
+    Changed(ClipContent),
+    Unavailable(String),
+    Available,
+}
+
+/// Result of attempting to paste into a previously captured target window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasteOutcome {
+    Done,
+    Unsupported,
+    TargetMismatch,
+}
+
+/// Errors returned by backend operations.
+#[derive(Debug, Error)]
+pub enum BackendError {
+    #[error("backend channel closed")]
+    ChannelClosed,
+
+    #[error("backend unavailable: {0}")]
+    Unavailable(String),
+
+    #[error("operation timed out")]
+    Timeout,
+
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error("backend protocol error: {0}")]
+    Protocol(String),
+}
+
+/// Active clipboard backend handle used by the main loop.
+#[derive(Clone)]
+pub enum Backend {
+    X11(thread_handle::ThreadHandle),
+}
+
+impl Backend {
+    /// Set clipboard contents and wait until ownership/selection is acknowledged.
+    pub async fn set(&self, content: ClipContent) -> Result<(), BackendError> {
+        match self {
+            Self::X11(handle) => handle.set(content).await,
+        }
+    }
+
+    /// Capture the currently focused window before presenting the popup.
+    pub async fn capture_target(&self) -> Option<Target> {
+        match self {
+            Self::X11(handle) => handle.capture_target().await,
+        }
+    }
+
+    /// Check whether `target` is currently focused.
+    pub async fn is_focused(&self, target: &Target) -> bool {
+        match self {
+            Self::X11(handle) => handle.is_focused(target.clone()).await,
+        }
+    }
+
+    /// Paste into `target` using `key`, verifying focus when supported.
+    pub async fn paste(
+        &self,
+        target: &Target,
+        key: PasteKey,
+    ) -> Result<PasteOutcome, BackendError> {
+        match self {
+            Self::X11(handle) => handle.paste(target.clone(), key).await,
+        }
+    }
+
+    /// Ask the backend worker thread to shut down cleanly.
+    pub fn shutdown(&self) {
+        match self {
+            Self::X11(handle) => handle.shutdown(),
+        }
+    }
+}
