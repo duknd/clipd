@@ -1,14 +1,24 @@
 # clipd
 
+> **Status: Pre-alpha** — core storage/search/security tests pass; X11 E2E & GTK 4.6 build verified in Ubuntu 22.04 container. GNOME Wayland, KDE Plasma 6, Sway, and Hyprland E2E matrix rows are pending desktop/VM verification (see [docs/test-matrix.md](docs/test-matrix.md)).
+
 Lightweight Linux clipboard history manager written in Rust + GTK4 (`Win+V` style).
 
 ## Features
-- **Universal Linux support:**
-  - **X11:** XFixes watcher + INCR transfers + `_NET_ACTIVE_WINDOW` + XTest auto-paste
-  - **GNOME Wayland (42–51):** Authenticated GNOME Shell extension (`clipd-legacy` for 42–44, `clipd` ESM for 45+)
-  - **wlroots / KDE Plasma 6 Wayland:** `ext-data-control-v1` (with `zwlr-data-control-v1` fallback), `zwp_virtual_keyboard_v1`, and KDE RemoteDesktop portal fallback
+- **X11 backend:** XFixes watcher, INCR transfers, `_NET_ACTIVE_WINDOW` + `WM_CLASS` capture, XTest auto-paste
+- **GNOME Wayland backend (42–51):** Authenticated GNOME Shell extension (`clipd-legacy` for 42–44, `clipd` ESM for 45+)
+- **Wayland data-control backend:** `ext-data-control-v1` (with `zwlr-data-control-v1` fallback), `zwlr_foreign_toplevel_management_v1`, `zwp_virtual_keyboard_v1`, and KDE RemoteDesktop portal fallback
 - **Fast & low memory:** SQLite WAL + FTS5 trigram accent-insensitive search (`đ` → `d`), lazy payload loading, 256px thumbnails, bounded 64-texture LRU cache.
 - **Secure by default:** `0700` directories, `0600` database/config/images, `secure_delete=ON`, FTS5 `secure-delete`, authenticated D-Bus bridge.
+
+## Popup Keyboard Shortcuts
+- `↑` / `↓`: Di chuyển chọn mục
+- `Enter`: Copy và tự động dán vào cửa sổ trước đó
+- `Shift+Enter`: Chỉ copy (không tự dán)
+- `Ctrl+P`: Pin / bỏ pin mục đang chọn
+- `Delete` (khi ô tìm kiếm trống) hoặc `Shift+Delete`: Xoá vĩnh viễn mục đang chọn
+- `Ctrl+Tab`: Chuyển tab Lịch sử / Đã pin
+- `Esc`: Ẩn popup
 
 ## Building from Source
 Requires `libgtk-4-dev`, `pkg-config`, and Rust (`cargo`):

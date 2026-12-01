@@ -6,15 +6,14 @@ pkgdesc="Lightweight Linux clipboard history manager (Rust + GTK4)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/duknd/clipd"
 license=('GPL-3.0-or-later')
-depends=('gtk4' 'xdg-desktop-portal')
-optdepends=('gtk4-layer-shell: overlay popup support on KDE/wlroots')
+depends=('gtk4' 'gtk4-layer-shell' 'xdg-desktop-portal')
 makedepends=('cargo' 'pkgconf')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 build() {
   cd "$pkgname-$pkgver"
-  cargo build --release --locked -p clipd
+  cargo build --release --locked -p clipd --features layer-shell
 }
 
 package() {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+LOG_FILE="${1:-}"
 PID="$(pgrep -x clipd | head -n1 || true)"
 if [[ -z "${PID}" ]]; then
   echo "error: clipd daemon is not running" >&2
@@ -16,4 +17,9 @@ if command -v pidstat >/dev/null 2>&1; then
   pidstat -p "${PID}" 1 5
 else
   ps -p "${PID}" -o pid,pcpu,pmem,rss,comm
+fi
+
+if [[ -n "${LOG_FILE}" && -f "${LOG_FILE}" ]]; then
+  echo "Latency samples from ${LOG_FILE}:"
+  grep -E 'popup presented in|select_and_paste completed in' "${LOG_FILE}" | tail -n 20 || true
 fi

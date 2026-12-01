@@ -27,6 +27,10 @@ fn saved_keys_path(paths: &AppPaths) -> PathBuf {
     paths.config_dir.join("saved-keybindings.toml")
 }
 
+pub fn has_setup_marker(paths: &AppPaths) -> bool {
+    setup_marker_path(paths).exists()
+}
+
 /// Perform idempotent first-time setup (GNOME extension enable + `<Super>v` handoff).
 pub fn run_setup(paths: &AppPaths) -> Result<(), String> {
     paths.ensure_dirs().map_err(|e| e.to_string())?;
@@ -37,6 +41,7 @@ pub fn run_setup(paths: &AppPaths) -> Result<(), String> {
 
     if detect_session() == SessionKind::GnomeWayland || is_gnome_desktop() {
         setup_gnome(paths)?;
+        gio::Settings::sync();
         println!(
             "Đã cấu hình GNOME extension cho clipd. Đăng xuất và đăng nhập lại một lần để kích hoạt Super+V."
         );
@@ -61,24 +66,26 @@ pub fn run_unsetup(paths: &AppPaths) -> Result<(), String> {
             .collect();
         let updated = remove_extension_uuids(&current);
         let refs: Vec<&str> = updated.iter().map(String::as_str).collect();
-        let _ = shell_settings.set_strv("enabled-extensions", refs);
+        shell_settings
+            .set_strv("enabled-extensions", refs)
+            .map_err(|e| format!("failed to revert enabled-extensions: {e}"))?;
     }
 
     let saved_path = saved_keys_path(paths);
     if saved_path.exists() && has_gsettings_schema("org.gnome.shell.keybindings") {
-        if let Ok(raw) = fs::read_to_string(&saved_path) {
-            if let Ok(saved) = toml::from_str::<SavedKeybindings>(&raw) {
-                let kb = gio::Settings::new("org.gnome.shell.keybindings");
-                let refs: Vec<&str> = saved
-                    .toggle_message_tray
-                    .iter()
-                    .map(String::as_str)
-                    .collect();
-                let _ = kb.set_strv("toggle-message-tray", refs);
-            }
-        }
+        let raw = fs::read_to_string(&saved_path).map_err(|e| e.to_string())?;
+        let saved: SavedKeybindings = toml::from_str(&raw).map_err(|e| e.to_string())?;
+        let kb = gio::Settings::new("org.gnome.shell.keybindings");
+        let refs: Vec<&str> = saved
+            .toggle_message_tray
+            .iter()
+            .map(String::as_str)
+            .collect();
+        kb.set_strv("toggle-message-tray", refs)
+            .map_err(|e| format!("failed to restore toggle-message-tray: {e}"))?;
     }
 
+    gio::Settings::sync();
     remove_if_exists(&saved_path);
     remove_if_exists(&setup_marker_path(paths));
     println!("Đã gỡ cấu hình desktop của clipd và khôi phục phím tắt gốc.");
@@ -117,7 +124,8 @@ fn setup_gnome(paths: &AppPaths) -> Result<(), String> {
         }
         let filtered = strip_super_v(&current);
         let refs: Vec<&str> = filtered.iter().map(String::as_str).collect();
-        let _ = kb.set_strv("toggle-message-tray", refs);
+        kb.set_strv("toggle-message-tray", refs)
+            .map_err(|e| format!("failed to update toggle-message-tray: {e}"))?;
     }
 
     Ok(())

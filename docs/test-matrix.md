@@ -4,7 +4,7 @@ Each backend phase (Phases 3, 6, 7) and packaging phase (Phase 8) is complete on
 
 | Environment | Session | Backend | Copy Text | Copy Image | Hotkey Popup | Auto-Paste | Terminal Paste | Fallback | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| X11 (XFCE / i3 / GNOME X11) | X11 | X11 | Pending | Pending | Pending | Pending | Pending | Pending | Phase 3 |
+| X11 (XFCE / i3 / GNOME X11) | X11 | X11 | Pass (`e2e-x11.sh`) | Pass (`e2e-x11.sh`) | Pending (DE) | Pending (DE) | Pending (DE) | Pending (DE) | In review (X11 watch E2E pass) |
 | GNOME 42 | Wayland | GNOME Extension | Pending | Pending | Pending | Pending | Pending | Pending | Phase 6 |
 | GNOME 46+ | Wayland | GNOME Extension | Pending | Pending | Pending | Pending | Pending | Pending | Phase 6 |
 | GNOME 51 | Wayland | GNOME Extension | Pending | Pending | Pending | Pending | Pending | Pending | Phase 6 |

@@ -44,3 +44,20 @@ jobs:
 
       - name: Test clipd-core
         run: cargo test -p clipd-core
+
+      - name: Test clipd
+        run: cargo test -p clipd --locked
+
+  e2e-x11:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config xvfb xclip dbus-x11 sqlite3 python3
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build clipd
+        run: cargo build -p clipd --locked
+      - name: Run X11 E2E
+        run: dbus-run-session -- bash scripts/e2e-x11.sh

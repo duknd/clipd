@@ -8,15 +8,25 @@ if [[ -f "${SCRIPT_DIR}/../../Cargo.toml" ]]; then
   ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 fi
 
-BIN_PATH="${BIN_PATH:-${ROOT_DIR}/target/release/clipd}"
-if [[ ! -x "${BIN_PATH}" ]]; then
-  echo "error: clipd binary not found at ${BIN_PATH}" >&2
+if [[ -n "${BIN_PATH:-}" ]]; then
+  BIN="${BIN_PATH}"
+elif [[ -x "${SCRIPT_DIR}/clipd" ]]; then
+  BIN="${SCRIPT_DIR}/clipd"
+else
+  BIN="${ROOT_DIR}/target/release/clipd"
+fi
+
+if [[ ! -x "${BIN}" ]]; then
+  echo "error: clipd binary not found (checked ${SCRIPT_DIR}/clipd and ${ROOT_DIR}/target/release/clipd)" >&2
   exit 1
 fi
 
-install -Dm755 "${BIN_PATH}" "${PREFIX}/bin/clipd"
-install -Dm644 "${ROOT_DIR}/data/io.github.duknd.Clipd.desktop" "${PREFIX}/share/applications/io.github.duknd.Clipd.desktop"
-install -Dm644 "${ROOT_DIR}/data/io.github.duknd.Clipd.service" "${PREFIX}/share/dbus-1/services/io.github.duknd.Clipd.service"
+install -Dm755 "${BIN}" "${PREFIX}/bin/clipd"
+
+sed "s|/usr/bin/clipd|${PREFIX}/bin/clipd|g" "${ROOT_DIR}/data/io.github.duknd.Clipd.desktop" \
+  | install -Dm644 /dev/stdin "${PREFIX}/share/applications/io.github.duknd.Clipd.desktop"
+sed "s|/usr/bin/clipd|${PREFIX}/bin/clipd|g" "${ROOT_DIR}/data/io.github.duknd.Clipd.service" \
+  | install -Dm644 /dev/stdin "${PREFIX}/share/dbus-1/services/io.github.duknd.Clipd.service"
 install -Dm644 "${ROOT_DIR}/data/icons/io.github.duknd.Clipd.svg" "${PREFIX}/share/icons/hicolor/scalable/apps/io.github.duknd.Clipd.svg"
 
 if [[ "${PREFIX}" == "/usr" || "${PREFIX}" == "/usr/local" ]]; then
@@ -25,7 +35,8 @@ if [[ "${PREFIX}" == "/usr" || "${PREFIX}" == "/usr/local" ]]; then
   SCHEMA_DIR="/usr/share/glib-2.0/schemas"
 else
   mkdir -p "${HOME}/.config/autostart"
-  install -Dm644 "${ROOT_DIR}/data/clipd-autostart.desktop" "${HOME}/.config/autostart/clipd-autostart.desktop"
+  sed "s|Exec=clipd|Exec=${PREFIX}/bin/clipd|g" "${ROOT_DIR}/data/clipd-autostart.desktop" \
+    | install -Dm644 /dev/stdin "${HOME}/.config/autostart/clipd-autostart.desktop"
   EXT_BASE="${PREFIX}/share/gnome-shell/extensions"
   SCHEMA_DIR="${PREFIX}/share/glib-2.0/schemas"
 fi
@@ -40,4 +51,4 @@ if command -v glib-compile-schemas >/dev/null 2>&1; then
   glib-compile-schemas "${SCHEMA_DIR}" || true
 fi
 
-echo "Installed clipd to ${PREFIX}. Run 'clipd --setup' as your user."
+echo "Installed clipd to ${PREFIX}. Run '${PREFIX}/bin/clipd --setup' as your user."

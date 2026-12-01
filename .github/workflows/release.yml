@@ -5,8 +5,11 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
 jobs:
-  build-deb:
+  build-deb-jammy:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -17,40 +20,99 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-deb
         run: cargo install cargo-deb --locked
-      - name: Build .deb
-        run: cargo deb -p clipd --locked
-      - name: Upload .deb artifact
-        uses: actions/upload-artifact@v4
+      - name: Build .deb (Ubuntu 22.04/24.04)
+        run: |
+          cargo deb -p clipd --locked
+          mkdir -p artifacts
+          for f in target/debian/*.deb; do mv "$f" "artifacts/$(basename "${f%.deb}")-jammy.deb"; done
+      - uses: actions/upload-artifact@v4
         with:
-          name: clipd-deb
-          path: target/debian/*.deb
+          name: clipd-deb-jammy
+          path: artifacts/*.deb
 
-  build-rpm-and-tarball:
+  build-deb-layershell:
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl ca-certificates build-essential pkg-config libgtk-4-dev libgtk4-layer-shell-dev dpkg-dev binutils
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install cargo-deb
+        run: cargo install cargo-deb --locked
+      - name: Build, verify link order, and package .deb (24.10+)
+        run: |
+          cargo build --release --locked -p clipd --features layer-shell
+          L_LS="$(readelf -d target/release/clipd | grep -n 'libgtk4-layer-shell' | cut -d: -f1 | head -n1)"
+          L_WL="$(readelf -d target/release/clipd | grep -n 'libwayland-client' | cut -d: -f1 | head -n1)"
+          test -n "$L_LS" && test -n "$L_WL" && test "$L_LS" -lt "$L_WL"
+          cargo deb -p clipd --no-build --locked --deb-depends "libgtk-4-1, libgtk4-layer-shell0" -- --features layer-shell
+          mkdir -p artifacts
+          for f in target/debian/*.deb; do mv "$f" "artifacts/$(basename "${f%.deb}")-layershell.deb"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clipd-deb-layershell
+          path: artifacts/*.deb
+
+  build-rpm:
+    runs-on: ubuntu-24.04
+    container:
+      image: fedora:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          dnf install -y curl gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel rpm-build binutils
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install cargo-generate-rpm
+        run: cargo install cargo-generate-rpm --locked
+      - name: Build, verify link order, and package .rpm
+        run: |
+          cargo build --release --locked -p clipd --features layer-shell
+          L_LS="$(readelf -d target/release/clipd | grep -n 'libgtk4-layer-shell' | cut -d: -f1 | head -n1)"
+          L_WL="$(readelf -d target/release/clipd | grep -n 'libwayland-client' | cut -d: -f1 | head -n1)"
+          test -n "$L_LS" && test -n "$L_WL" && test "$L_LS" -lt "$L_WL"
+          cargo generate-rpm -p crates/clipd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clipd-rpm
+          path: target/generate-rpm/*.rpm
+
+  build-tarball:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config rpm
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install cargo-generate-rpm
-        run: cargo install cargo-generate-rpm --locked
-      - name: Build release binary
-        run: cargo build --release --locked -p clipd
-      - name: Build .rpm
-        run: cargo generate-rpm -p crates/clipd
-      - name: Build tarball
+      - name: Build portable tarball (no layer-shell)
         run: |
+          cargo build --release --locked -p clipd
           mkdir -p dist/clipd-linux-x86_64
           cp target/release/clipd dist/clipd-linux-x86_64/
           cp -r data extension LICENSE README.md dist/clipd-linux-x86_64/
           cp packaging/tarball/install.sh packaging/tarball/uninstall.sh dist/clipd-linux-x86_64/
           tar -C dist -czf clipd-linux-x86_64.tar.gz clipd-linux-x86_64
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: clipd-packages
-          path: |
-            target/generate-rpm/*.rpm
-            clipd-linux-x86_64.tar.gz
+          name: clipd-tarball
+          path: clipd-linux-x86_64.tar.gz
+
+  publish-release:
+    needs: [build-deb-jammy, build-deb-layershell, build-rpm, build-tarball]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist-artifacts/*
