@@ -24,6 +24,30 @@ pub enum PasteKey {
     ShiftInsert,
 }
 
+impl PasteKey {
+    /// Return canonical string representation matching TOML config.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CtrlV => "ctrl-v",
+            Self::CtrlShiftV => "ctrl-shift-v",
+            Self::ShiftInsert => "shift-insert",
+        }
+    }
+}
+
+impl std::str::FromStr for PasteKey {
+    type Err = ();
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "ctrl-v" => Ok(Self::CtrlV),
+            "ctrl-shift-v" => Ok(Self::CtrlShiftV),
+            "shift-insert" => Ok(Self::ShiftInsert),
+            _ => Err(()),
+        }
+    }
+}
+
 /// UI color theme preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -69,6 +93,23 @@ impl Config {
     pub fn save(&self, paths: &AppPaths) -> Result<()> {
         let encoded = toml::to_string_pretty(self)?;
         write_atomic_0600(&paths.config_path, encoded.as_bytes())
+    }
+}
+
+/// Load `config.toml` leniently: on parse/read error, log warning, return `(Config::default(), Some(msg))`,
+/// and leave the user's file untouched.
+pub fn load_config_lenient(path: &Path) -> (Config, Option<String>) {
+    match Config::load_or_default(path) {
+        Ok(cfg) => (cfg, None),
+        Err(err) => {
+            log::warn!("config.toml lỗi, đang dùng cấu hình mặc định: {err}");
+            (
+                Config::default(),
+                Some(format!(
+                    "config.toml lỗi, đang dùng cấu hình mặc định: {err}"
+                )),
+            )
+        }
     }
 }
 

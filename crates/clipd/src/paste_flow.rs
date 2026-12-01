@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use clipd_core::{Config, ItemKind, ItemSummary, StoreReader};
+use clipd_core::{Config, ItemKind, StoreReader};
 use gio::Application;
 use log::{debug, warn};
 
@@ -40,7 +40,7 @@ pub fn decide_paste_step(
     }
 }
 
-/// Load full payload, set clipboard with ack, hide popup, verify target focus, and paste.
+/// Load full payload, set clipboard with ack, verify target focus, and paste.
 #[allow(clippy::too_many_arguments)]
 pub async fn select_and_paste(
     app: &Application,
@@ -49,37 +49,41 @@ pub async fn select_and_paste(
     writer: &WriterHandle,
     config: &Config,
     data_dir: &Path,
-    summary: ItemSummary,
+    item_id: i64,
     target: Option<Target>,
     paste_requested: bool,
-    hide_popup: impl FnOnce(),
     is_popup_active: impl Fn() -> bool,
 ) {
     let t0 = Instant::now();
-    let Ok(Some(detail)) = reader.load_full(summary.id) else {
-        warn!("selected item {} no longer exists", summary.id);
-        hide_popup();
+    let Ok(Some(detail)) = reader.load_full(item_id) else {
+        warn!("selected item {item_id} no longer exists");
         return;
     };
 
     let content = match detail.summary.kind {
         ItemKind::Text => {
             let Some(text) = detail.text else {
-                hide_popup();
                 return;
             };
             ClipContent::Text(text)
         }
         ItemKind::Image => {
             let Some(rel) = detail.img_path else {
-                hide_popup();
                 return;
             };
-            match std::fs::read(data_dir.join(rel)) {
-                Ok(png) => ClipContent::Image { png },
-                Err(err) => {
+            let full_path = data_dir.join(rel);
+            let (tx, rx) = async_channel::bounded(1);
+            std::thread::spawn(move || {
+                let _ = tx.send_blocking(std::fs::read(&full_path));
+            });
+            match rx.recv().await {
+                Ok(Ok(png)) => ClipContent::Image { png },
+                Ok(Err(err)) => {
                     warn!("failed to read stored image: {err}");
-                    hide_popup();
+                    notify_message(app, "clipd", "Không copy được");
+                    return;
+                }
+                Err(_) => {
                     notify_message(app, "clipd", "Không copy được");
                     return;
                 }
@@ -89,14 +93,12 @@ pub async fn select_and_paste(
 
     if let Err(err) = backend.set(content).await {
         warn!("failed to set clipboard content: {err}");
-        hide_popup();
         notify_message(app, "clipd", "Không copy được");
         return;
     }
     let t_set = t0.elapsed();
 
-    writer.touch(summary.id);
-    hide_popup();
+    writer.touch(item_id);
 
     if !paste_requested {
         debug!("copy-only completed in {t_set:?}");

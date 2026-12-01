@@ -1,23 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! GTK4 popup UI modules.
-
-#[cfg(feature = "gui")]
-pub mod clip_object;
-#[cfg(feature = "gui")]
-pub mod layer;
-#[cfg(feature = "gui")]
-pub mod list_model;
-#[cfg(feature = "gui")]
-pub mod popup;
-#[cfg(feature = "gui")]
-pub mod popup_keys;
-#[cfg(feature = "gui")]
-pub mod row;
-#[cfg(feature = "gui")]
-pub mod settings_popover;
-#[cfg(feature = "gui")]
-pub mod thumb_cache;
+//! Pure UI formatting and key-guard helpers with unit tests.
 
 /// Return `true` when Delete should remove the selected history item rather than edit search.
 pub fn should_delete_item(search_empty: bool, shift: bool) -> bool {

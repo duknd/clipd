@@ -53,26 +53,10 @@ pub fn parse_args(args: &[String]) -> Result<CliAction, String> {
     }
 }
 
-/// Load `config.toml` leniently: on parse/read error, log warning, return `(Config::default(), Some(msg))`,
-/// and leave the user's file untouched.
-pub fn load_config_lenient(path: &std::path::Path) -> (clipd_core::Config, Option<String>) {
-    match clipd_core::Config::load_or_default(path) {
-        Ok(cfg) => (cfg, None),
-        Err(err) => {
-            log::warn!("config.toml lỗi, đang dùng cấu hình mặc định: {err}");
-            (
-                clipd_core::Config::default(),
-                Some(format!(
-                    "config.toml lỗi, đang dùng cấu hình mặc định: {err}"
-                )),
-            )
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clipd_core::load_config_lenient;
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 

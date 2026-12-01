@@ -5,19 +5,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use clipd_core::{AppPaths, Config, PasteKey, TtlSetting};
+use clipd_core::{Config, PasteKey, TtlSetting};
 use gtk4::prelude::*;
 use gtk4::{Box as GtkBox, Button, DropDown, Label, Orientation, Popover, StringList};
 
-use crate::ingest::WriterHandle;
+use super::daemon_client;
 
 /// Build the settings popover attached to a menu button.
-pub fn build_settings_popover(
-    config: Rc<RefCell<Config>>,
-    paths: AppPaths,
-    writer: WriterHandle,
-    on_cleared: Rc<dyn Fn()>,
-) -> Popover {
+pub fn build_settings_popover(config: Rc<RefCell<Config>>, on_cleared: Rc<dyn Fn()>) -> Popover {
     let popover = Popover::new();
     let root = GtkBox::new(Orientation::Vertical, 10);
     root.set_margin_top(10);
@@ -33,12 +28,10 @@ pub fn build_settings_popover(
     ttl_dd.set_selected(ttl_to_index(config.borrow().ttl));
     {
         let config = config.clone();
-        let paths = paths.clone();
         ttl_dd.connect_selected_notify(move |dd| {
             let ttl = index_to_ttl(dd.selected());
-            let mut cfg = config.borrow_mut();
-            cfg.ttl = ttl;
-            let _ = cfg.save(&paths);
+            config.borrow_mut().ttl = ttl;
+            daemon_client::set_ttl(ttl);
         });
     }
 
@@ -50,12 +43,10 @@ pub fn build_settings_popover(
     key_dd.set_selected(paste_key_to_index(config.borrow().paste_key));
     {
         let config = config.clone();
-        let paths = paths.clone();
         key_dd.connect_selected_notify(move |dd| {
             let pk = index_to_paste_key(dd.selected());
-            let mut cfg = config.borrow_mut();
-            cfg.paste_key = pk;
-            let _ = cfg.save(&paths);
+            config.borrow_mut().paste_key = pk;
+            daemon_client::set_paste_key(pk);
         });
     }
 
@@ -75,16 +66,11 @@ pub fn build_settings_popover(
             }
             *is_armed = false;
             btn.set_label("Xoá tất cả (giữ đã pin)");
-            let writer = writer.clone();
-            let on_cleared = on_cleared.clone();
-            let popover_weak = popover_weak.clone();
-            gtk4::glib::MainContext::default().spawn_local(async move {
-                writer.clear_all().await;
-                on_cleared();
-                if let Some(p) = popover_weak.upgrade() {
-                    p.popdown();
-                }
-            });
+            daemon_client::clear();
+            on_cleared();
+            if let Some(p) = popover_weak.upgrade() {
+                p.popdown();
+            }
         });
     }
 

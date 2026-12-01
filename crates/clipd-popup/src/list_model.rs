@@ -8,7 +8,7 @@ use gtk4::prelude::*;
 
 use super::clip_object::ClipObject;
 
-pub const PAGE_SIZE: usize = 200;
+pub const PAGE_SIZE: usize = 50;
 
 /// Tab filter in the popup list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

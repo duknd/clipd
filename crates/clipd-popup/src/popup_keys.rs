@@ -14,14 +14,12 @@ use gtk4::{
     SingleSelection, ToggleButton,
 };
 
-use crate::backend::Target;
-use crate::ingest::WriterHandle;
-
 use super::clip_object::ClipObject;
+use super::daemon_client;
 use super::list_model::ClipListModel;
-use super::should_delete_item;
+use super::ui_helpers::should_delete_item;
 
-pub type OnSelectCallback = Rc<dyn Fn(ItemSummary, Option<Target>, bool)>;
+pub type OnSelectCallback = Rc<dyn Fn(ItemSummary, bool)>;
 
 #[allow(clippy::too_many_arguments)]
 pub fn attach_key_controller(
@@ -31,9 +29,7 @@ pub fn attach_key_controller(
     model: &Rc<RefCell<ClipListModel>>,
     reader: &Rc<StoreReader>,
     selection: &SingleSelection,
-    current_target: &Rc<RefCell<Option<Target>>>,
     on_select: &OnSelectCallback,
-    writer: &WriterHandle,
     reload_cb: &Rc<dyn Fn()>,
     tab_history: &ToggleButton,
     tab_pinned: &ToggleButton,
@@ -47,9 +43,7 @@ pub fn attach_key_controller(
     let model = model.clone();
     let reader = reader.clone();
     let selection = selection.clone();
-    let current_target = current_target.clone();
     let on_select = on_select.clone();
-    let writer = writer.clone();
     let reload_cb = reload_cb.clone();
     let tab_history = tab_history.clone();
     let tab_pinned = tab_pinned.clone();
@@ -61,7 +55,7 @@ pub fn attach_key_controller(
         match key {
             Key::Escape => {
                 if let Some(w) = window_weak.upgrade() {
-                    w.hide();
+                    w.close();
                 }
                 glib::Propagation::Stop
             }
@@ -89,19 +83,15 @@ pub fn attach_key_controller(
             }
             Key::Return | Key::KP_Enter => {
                 if let Some(obj) = selection.selected_item().and_downcast::<ClipObject>() {
-                    on_select(obj.summary(), current_target.borrow().clone(), !shift);
+                    on_select(obj.summary(), !shift);
                 }
                 glib::Propagation::Stop
             }
             Key::p | Key::P if ctrl => {
                 if let Some(obj) = selection.selected_item().and_downcast::<ClipObject>() {
                     let summary = obj.summary();
-                    let writer = writer.clone();
-                    let reload_cb = reload_cb.clone();
-                    glib::MainContext::default().spawn_local(async move {
-                        writer.set_pinned(summary.id, !summary.pinned).await;
-                        reload_cb();
-                    });
+                    daemon_client::pin(summary.id, !summary.pinned);
+                    reload_cb();
                 }
                 glib::Propagation::Stop
             }
@@ -111,12 +101,8 @@ pub fn attach_key_controller(
                 }
                 if let Some(obj) = selection.selected_item().and_downcast::<ClipObject>() {
                     let summary = obj.summary();
-                    let writer = writer.clone();
-                    let reload_cb = reload_cb.clone();
-                    glib::MainContext::default().spawn_local(async move {
-                        writer.delete(summary.id).await;
-                        reload_cb();
-                    });
+                    daemon_client::delete(summary.id);
+                    reload_cb();
                 }
                 glib::Propagation::Stop
             }

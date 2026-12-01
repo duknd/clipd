@@ -5,11 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-
-[features]
-default = ["gui"]
-gui = ["dep:gtk4"]
-layer-shell = ["gui"]
+description = "Lightweight Linux clipboard manager daemon"
 
 [dependencies]
 async-channel.workspace = true
@@ -19,7 +15,6 @@ clipd-core = { path = "../clipd-core" }
 env_logger.workspace = true
 gio.workspace = true
 glib.workspace = true
-gtk4 = { workspace = true, optional = true }
 libc.workspace = true
 log.workspace = true
 png.workspace = true
@@ -41,6 +36,7 @@ section = "utils"
 priority = "optional"
 assets = [
     ["target/release/clipd", "usr/bin/", "755"],
+    ["target/release/clipd-popup", "usr/bin/", "755"],
     ["../../data/io.github.duknd.Clipd.desktop", "usr/share/applications/", "644"],
     ["../../data/io.github.duknd.Clipd.service", "usr/share/dbus-1/services/", "644"],
     ["../../data/clipd-autostart.desktop", "etc/xdg/autostart/", "644"],
@@ -56,6 +52,8 @@ depends = "$auto, libgtk-4-1, libgtk4-layer-shell0"
 [package.metadata.generate-rpm]
 assets = [
     { source = "target/release/clipd", dest = "/usr/bin/clipd", mode = "755" },
+    { source = "target/release/clipd-popup", dest = "/usr/bin/clipd-popup", mode = "755" },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/clipd/LICENSE", mode = "644" },
     { source = "../../data/io.github.duknd.Clipd.desktop", dest = "/usr/share/applications/io.github.duknd.Clipd.desktop", mode = "644" },
     { source = "../../data/io.github.duknd.Clipd.service", dest = "/usr/share/dbus-1/services/io.github.duknd.Clipd.service", mode = "644" },
     { source = "../../data/clipd-autostart.desktop", dest = "/etc/xdg/autostart/clipd-autostart.desktop", mode = "644", config = true },

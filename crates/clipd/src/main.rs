@@ -9,7 +9,6 @@ mod paste_flow;
 mod setup;
 mod terminal_match;
 mod toggle_remote;
-mod ui;
 
 use std::env;
 use std::process::ExitCode;
@@ -41,9 +40,9 @@ fn main() -> ExitCode {
             if toggle_remote::try_remote_toggle() {
                 return ExitCode::SUCCESS;
             }
-            app::run_gtk_app(false)
+            app::run_daemon_app(false)
         }
-        CliAction::Daemon => app::run_gtk_app(true),
+        CliAction::Daemon => app::run_daemon_app(true),
         CliAction::Quit => {
             let _ = toggle_remote::try_remote_action("quit");
             ExitCode::SUCCESS

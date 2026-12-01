@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/clipd-core",
     "crates/clipd",
+    "crates/clipd-popup",
 ]
 
 [workspace.package]

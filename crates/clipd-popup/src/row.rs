@@ -6,15 +6,13 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use clipd_core::ItemKind;
+use clipd_core::{unix_now, ItemKind};
 use gtk4::prelude::*;
 use gtk4::{Align, Box as GtkBox, Image, Label, Orientation, Picture};
 
-use crate::ingest::unix_now;
-
 use super::clip_object::ClipObject;
-use super::format_relative_time;
 use super::thumb_cache::ThumbCache;
+use super::ui_helpers::format_relative_time;
 
 /// Construct a reusable row widget tree for `SignalListItemFactory::setup`.
 pub fn build_row_widget() -> GtkBox {
@@ -87,15 +85,11 @@ pub fn bind_row_widget(
 
     if summary.kind == ItemKind::Image {
         if let Some(rel_thumb) = &summary.thumb_path {
-            let tex = thumb_cache.borrow_mut().get_or_load(data_dir, rel_thumb);
-            thumb.set_paintable(tex.as_ref());
-            thumb.set_visible(tex.is_some());
-        } else {
-            thumb.set_paintable(None::<&gtk4::gdk::Texture>);
-            thumb.set_visible(false);
+            thumb_cache
+                .borrow_mut()
+                .bind_or_load(data_dir, rel_thumb, &thumb);
+            return;
         }
-    } else {
-        thumb.set_paintable(None::<&gtk4::gdk::Texture>);
-        thumb.set_visible(false);
     }
+    thumb_cache.borrow_mut().clear_binding(&thumb);
 }

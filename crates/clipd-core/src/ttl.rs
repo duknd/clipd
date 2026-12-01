@@ -36,6 +36,32 @@ impl TtlSetting {
             Self::SevenDays => Some(7 * 24 * 3_600),
         }
     }
+
+    /// Return canonical string representation matching TOML config.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::OneHour => "1h",
+            Self::TwelveHours => "12h",
+            Self::TwentyFourHours => "24h",
+            Self::SevenDays => "7d",
+        }
+    }
+}
+
+impl std::str::FromStr for TtlSetting {
+    type Err = ();
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s {
+            "off" => Ok(Self::Off),
+            "1h" => Ok(Self::OneHour),
+            "12h" => Ok(Self::TwelveHours),
+            "24h" => Ok(Self::TwentyFourHours),
+            "7d" => Ok(Self::SevenDays),
+            _ => Err(()),
+        }
+    }
 }
 
 /// Purge expired unpinned items in batches of `TTL_BATCH_SIZE`, removing media files and

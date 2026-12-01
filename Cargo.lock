@@ -209,7 +209,6 @@ dependencies = [
  "env_logger",
  "gio",
  "glib",
- "gtk4",
  "libc",
  "log",
  "png",
@@ -235,6 +234,20 @@ dependencies = [
  "thiserror",
  "toml 0.8.23",
  "unicode-normalization",
+]
+
+[[package]]
+name = "clipd-popup"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "clipd-core",
+ "env_logger",
+ "gio",
+ "glib",
+ "gtk4",
+ "libc",
+ "log",
 ]
 
 [[package]]
