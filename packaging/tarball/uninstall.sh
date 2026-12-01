@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
 PREFIX="${PREFIX:-/usr/local}"
@@ -8,6 +9,7 @@ if command -v clipd >/dev/null 2>&1; then
 fi
 
 rm -f "${PREFIX}/bin/clipd" \
+  "${PREFIX}/bin/clipd-popup" \
   "${PREFIX}/share/applications/io.github.duknd.Clipd.desktop" \
   "${PREFIX}/share/dbus-1/services/io.github.duknd.Clipd.service" \
   "${PREFIX}/share/icons/hicolor/scalable/apps/io.github.duknd.Clipd.svg"

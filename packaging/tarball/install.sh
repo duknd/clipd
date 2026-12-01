@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
 PREFIX="${PREFIX:-/usr/local}"
@@ -16,12 +17,25 @@ else
   BIN="${ROOT_DIR}/target/release/clipd"
 fi
 
+if [[ -n "${POPUP_BIN_PATH:-}" ]]; then
+  POPUP_BIN="${POPUP_BIN_PATH}"
+elif [[ -x "${SCRIPT_DIR}/clipd-popup" ]]; then
+  POPUP_BIN="${SCRIPT_DIR}/clipd-popup"
+else
+  POPUP_BIN="${ROOT_DIR}/target/release/clipd-popup"
+fi
+
 if [[ ! -x "${BIN}" ]]; then
   echo "error: clipd binary not found (checked ${SCRIPT_DIR}/clipd and ${ROOT_DIR}/target/release/clipd)" >&2
   exit 1
 fi
+if [[ ! -x "${POPUP_BIN}" ]]; then
+  echo "error: clipd-popup binary not found (checked ${SCRIPT_DIR}/clipd-popup and ${ROOT_DIR}/target/release/clipd-popup)" >&2
+  exit 1
+fi
 
 install -Dm755 "${BIN}" "${PREFIX}/bin/clipd"
+install -Dm755 "${POPUP_BIN}" "${PREFIX}/bin/clipd-popup"
 
 sed "s|/usr/bin/clipd|${PREFIX}/bin/clipd|g" "${ROOT_DIR}/data/io.github.duknd.Clipd.desktop" \
   | install -Dm644 /dev/stdin "${PREFIX}/share/applications/io.github.duknd.Clipd.desktop"

@@ -13,12 +13,14 @@ sha256sums=('SKIP')
 
 build() {
   cd "$pkgname-$pkgver"
-  cargo build --release --locked -p clipd --features layer-shell
+  cargo build --release --locked -p clipd
+  cargo build --release --locked -p clipd-popup --features layer-shell
 }
 
 package() {
   cd "$pkgname-$pkgver"
   install -Dm755 "target/release/clipd" "$pkgdir/usr/bin/clipd"
+  install -Dm755 "target/release/clipd-popup" "$pkgdir/usr/bin/clipd-popup"
   install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 "data/io.github.duknd.Clipd.desktop" "$pkgdir/usr/share/applications/io.github.duknd.Clipd.desktop"
   install -Dm644 "data/io.github.duknd.Clipd.service" "$pkgdir/usr/share/dbus-1/services/io.github.duknd.Clipd.service"

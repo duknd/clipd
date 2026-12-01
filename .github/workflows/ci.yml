@@ -48,6 +48,9 @@ jobs:
       - name: Test clipd
         run: cargo test -p clipd --locked
 
+      - name: Test clipd-popup
+        run: cargo test -p clipd-popup --locked
+
   e2e-x11:
     runs-on: ubuntu-22.04
     steps:
@@ -61,3 +64,7 @@ jobs:
         run: cargo build -p clipd --locked
       - name: Run X11 E2E
         run: dbus-run-session -- bash scripts/e2e-x11.sh
+      - name: Build release & measure low-memory daemon
+        run: |
+          cargo build --release --workspace --locked
+          bash scripts/measure-lowmem.sh

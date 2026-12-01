@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
 COUNT="${1:-1000}"
@@ -28,10 +29,16 @@ if [[ "${IMAGES}" -gt 0 ]]; then
     convert -size 3840x2160 plasma:fractal "${TMP_IMG}"
   else
     python3 -c '
-import base64, sys
-sys.stdout.buffer.write(base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
-))' > "${TMP_IMG}"
+import os, struct, zlib, sys
+w, h = 3840, 2160
+row = b"\x00" + os.urandom(w * 3)
+raw = row * h
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+idat = zlib.compress(raw, level=1)
+sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+' > "${TMP_IMG}"
   fi
   echo "Seeding ${IMAGES} image entries..."
   for i in $(seq 1 "${IMAGES}"); do

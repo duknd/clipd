@@ -22,7 +22,9 @@ jobs:
         run: cargo install cargo-deb --locked
       - name: Build .deb (Ubuntu 22.04/24.04)
         run: |
-          cargo deb -p clipd --locked
+          cargo build --release --locked -p clipd -p clipd-popup
+          ! readelf -d target/release/clipd | grep -q 'libgtk-4\.so'
+          cargo deb -p clipd --no-build --locked
           mkdir -p artifacts
           for f in target/debian/*.deb; do mv "$f" "artifacts/$(basename "${f%.deb}")-jammy.deb"; done
       - uses: actions/upload-artifact@v4
@@ -46,8 +48,10 @@ jobs:
         run: cargo install cargo-deb --locked
       - name: Build, verify link order, and package .deb (26.04+)
         run: |
-          cargo build --release --locked -p clipd --features layer-shell
-          NEEDED="$(readelf -d target/release/clipd | grep NEEDED)"
+          cargo build --release --locked -p clipd
+          cargo build --release --locked -p clipd-popup --features layer-shell
+          ! readelf -d target/release/clipd | grep -q 'libgtk-4\.so'
+          NEEDED="$(readelf -d target/release/clipd-popup | grep NEEDED)"
           echo "$NEEDED"
           L_LS=$(grep -n 'libgtk4-layer-shell' <<<"$NEEDED" | cut -d: -f1 | head -n1)
           L_GTK=$(grep -n 'libgtk-4\.so' <<<"$NEEDED" | cut -d: -f1 | head -n1)
@@ -78,8 +82,10 @@ jobs:
         run: cargo install cargo-generate-rpm --locked
       - name: Build, verify link order, and package .rpm
         run: |
-          cargo build --release --locked -p clipd --features layer-shell
-          NEEDED="$(readelf -d target/release/clipd | grep NEEDED)"
+          cargo build --release --locked -p clipd
+          cargo build --release --locked -p clipd-popup --features layer-shell
+          ! readelf -d target/release/clipd | grep -q 'libgtk-4\.so'
+          NEEDED="$(readelf -d target/release/clipd-popup | grep NEEDED)"
           echo "$NEEDED"
           L_LS=$(grep -n 'libgtk4-layer-shell' <<<"$NEEDED" | cut -d: -f1 | head -n1)
           L_GTK=$(grep -n 'libgtk-4\.so' <<<"$NEEDED" | cut -d: -f1 | head -n1)
@@ -103,9 +109,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build portable tarball (no layer-shell)
         run: |
-          cargo build --release --locked -p clipd
+          cargo build --release --locked -p clipd -p clipd-popup
           mkdir -p dist/clipd-linux-x86_64
-          cp target/release/clipd dist/clipd-linux-x86_64/
+          cp target/release/clipd target/release/clipd-popup dist/clipd-linux-x86_64/
           cp -r data extension LICENSE README.md dist/clipd-linux-x86_64/
           cp packaging/tarball/install.sh packaging/tarball/uninstall.sh dist/clipd-linux-x86_64/
           tar -C dist -czf clipd-linux-x86_64.tar.gz clipd-linux-x86_64
