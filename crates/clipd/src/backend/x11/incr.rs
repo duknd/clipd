@@ -18,18 +18,18 @@ pub const INCR_CHUNK_BYTES: usize = 256 * 1024;
 /// State for receiving an `INCR` selection transfer from another X11 client.
 #[derive(Debug)]
 pub struct IncrReader {
-    pub target_atom: Atom,
     pub is_image: bool,
+    pub is_latin1: bool,
     pub max_bytes: usize,
     pub deadline: Instant,
     pub buf: Vec<u8>,
 }
 
 impl IncrReader {
-    pub fn new(target_atom: Atom, is_image: bool, max_bytes: usize) -> Self {
+    pub fn new(is_image: bool, is_latin1: bool, max_bytes: usize) -> Self {
         Self {
-            target_atom,
             is_image,
+            is_latin1,
             max_bytes,
             deadline: Instant::now() + TRANSFER_TIMEOUT,
             buf: Vec::new(),
@@ -56,6 +56,10 @@ impl IncrReader {
     pub fn finish(self) -> Result<ClipContent, BackendError> {
         if self.is_image {
             Ok(ClipContent::Image { png: self.buf })
+        } else if self.is_latin1 {
+            Ok(ClipContent::Text(
+                self.buf.into_iter().map(char::from).collect(),
+            ))
         } else {
             let text = String::from_utf8(self.buf)
                 .map_err(|e| BackendError::Protocol(format!("invalid UTF-8 selection: {e}")))?;

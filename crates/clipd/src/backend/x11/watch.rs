@@ -12,7 +12,7 @@ use x11rb::protocol::xproto::{
     Atom, AtomEnum, ConnectionExt, Property, PropertyNotifyEvent, SelectionNotifyEvent, Window,
 };
 
-use crate::backend::{BackendEvent, ClipContent};
+use crate::backend::{choose_format, BackendEvent, ClipContent, ClipFormat};
 
 use super::incr::{is_incr_type, IncrReader, TRANSFER_TIMEOUT};
 use super::X11Atoms;
@@ -24,8 +24,8 @@ enum WatchState {
         deadline: Instant,
     },
     WaitingValue {
-        target_atom: Atom,
         is_image: bool,
+        is_latin1: bool,
         max_bytes: usize,
         deadline: Instant,
     },
@@ -115,8 +115,8 @@ impl SelectionWatcher {
                 };
 
                 self.state = WatchState::WaitingValue {
-                    target_atom: chosen,
                     is_image,
+                    is_latin1: chosen == Atom::from(AtomEnum::STRING),
                     max_bytes,
                     deadline: Instant::now() + TRANSFER_TIMEOUT,
                 };
@@ -130,13 +130,13 @@ impl SelectionWatcher {
                 let _ = conn.flush();
             }
             WatchState::WaitingValue {
-                target_atom,
                 is_image,
+                is_latin1,
                 max_bytes,
                 ..
             } => {
-                let target_atom = *target_atom;
                 let is_image = *is_image;
+                let is_latin1 = *is_latin1;
                 let max_bytes = *max_bytes;
 
                 let Ok(cookie) = conn.get_property(
@@ -157,7 +157,7 @@ impl SelectionWatcher {
 
                 if is_incr_type(reply.type_, atoms.incr) {
                     self.state =
-                        WatchState::ReadingIncr(IncrReader::new(target_atom, is_image, max_bytes));
+                        WatchState::ReadingIncr(IncrReader::new(is_image, is_latin1, max_bytes));
                     return;
                 }
 
@@ -166,7 +166,7 @@ impl SelectionWatcher {
                     warn!("ignoring X11 clipboard item exceeding {max_bytes} bytes");
                     return;
                 }
-                if let Some(content) = decode_payload(reply.value, is_image) {
+                if let Some(content) = decode_payload(reply.value, is_image, is_latin1) {
                     let _ = self.events_tx.try_send(BackendEvent::Changed(content));
                 }
             }
@@ -185,6 +185,9 @@ impl SelectionWatcher {
             || ev.atom != atoms.clip_prop
             || ev.state != Property::NEW_VALUE
         {
+            return;
+        }
+        if !matches!(self.state, WatchState::ReadingIncr(_)) {
             return;
         }
         let WatchState::ReadingIncr(mut reader) =
@@ -239,23 +242,38 @@ impl SelectionWatcher {
             self.state = WatchState::Idle;
         }
     }
-}
 
-fn pick_preferred_target(offered: &[Atom], atoms: &X11Atoms) -> Option<(Atom, bool, usize)> {
-    if offered.contains(&atoms.image_png) {
-        Some((atoms.image_png, true, MAX_IMAGE_BYTES))
-    } else if offered.contains(&atoms.utf8_string) {
-        Some((atoms.utf8_string, false, MAX_TEXT_BYTES))
-    } else if offered.contains(&Atom::from(AtomEnum::STRING)) {
-        Some((Atom::from(AtomEnum::STRING), false, MAX_TEXT_BYTES))
-    } else {
-        None
+    pub fn is_active(&self) -> bool {
+        !matches!(self.state, WatchState::Idle)
     }
 }
 
-fn decode_payload(bytes: Vec<u8>, is_image: bool) -> Option<ClipContent> {
+fn pick_preferred_target(offered: &[Atom], atoms: &X11Atoms) -> Option<(Atom, bool, usize)> {
+    let text_atom = if offered.contains(&atoms.utf8_string) {
+        Some(atoms.utf8_string)
+    } else if offered.contains(&Atom::from(AtomEnum::STRING)) {
+        Some(Atom::from(AtomEnum::STRING))
+    } else {
+        None
+    };
+    let has_png = offered.contains(&atoms.image_png);
+
+    match choose_format(text_atom.is_some(), has_png)? {
+        ClipFormat::Text => Some((text_atom?, false, MAX_TEXT_BYTES)),
+        ClipFormat::Image => Some((atoms.image_png, true, MAX_IMAGE_BYTES)),
+    }
+}
+
+fn decode_payload(bytes: Vec<u8>, is_image: bool, is_latin1: bool) -> Option<ClipContent> {
     if is_image {
         Some(ClipContent::Image { png: bytes })
+    } else if is_latin1 {
+        let s: String = bytes.into_iter().map(char::from).collect();
+        if s.is_empty() {
+            None
+        } else {
+            Some(ClipContent::Text(s))
+        }
     } else {
         match String::from_utf8(bytes) {
             Ok(s) if !s.is_empty() => Some(ClipContent::Text(s)),

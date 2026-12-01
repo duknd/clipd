@@ -15,10 +15,10 @@ use std::time::Duration;
 use calloop::channel::{self, Event as ChannelEvent};
 use calloop::generic::Generic;
 use calloop::timer::{TimeoutAction, Timer};
-use calloop::{EventLoop, Interest, Mode, PostAction};
+use calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction};
 use log::{error, info};
 use x11rb::connection::Connection;
-use x11rb::protocol::xfixes::{self, ConnectionExt as XFixesExt, SelectionEventMask};
+use x11rb::protocol::xfixes::{ConnectionExt as XFixesExt, SelectionEventMask};
 use x11rb::protocol::xproto::{Atom, ConnectionExt, CreateWindowAux, EventMask, WindowClass};
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
@@ -93,6 +93,7 @@ struct X11LoopState {
     atoms: X11Atoms,
     watcher: SelectionWatcher,
     owner: SelectionOwner,
+    timer_armed: bool,
     should_stop: bool,
 }
 
@@ -166,6 +167,7 @@ fn run_x11_loop(
         atoms,
         watcher: SelectionWatcher::new(own_window, events_tx),
         owner: SelectionOwner::new(own_window),
+        timer_armed: false,
         should_stop: false,
     };
 
@@ -176,9 +178,11 @@ fn run_x11_loop(
     let x11_fd = state.conn.stream().as_fd().try_clone_to_owned()?;
     // SAFETY: `x11_fd` is owned by `Generic` and stays valid for the lifetime of the loop source.
     let x11_source = Generic::new(x11_fd, Interest::READ, Mode::Level);
+    let timer_handle = handle.clone();
     handle
-        .insert_source(x11_source, |_, _, state| {
+        .insert_source(x11_source, move |_, _, state| {
             drain_x11_events(state);
+            maybe_arm_transfer_timer(&timer_handle, state);
             Ok(PostAction::Continue)
         })
         .map_err(|e| BackendError::Protocol(e.to_string()))?;
@@ -190,25 +194,35 @@ fn run_x11_loop(
         })
         .map_err(|e| BackendError::Protocol(e.to_string()))?;
 
-    handle
-        .insert_source(
-            Timer::from_duration(Duration::from_millis(500)),
-            |_, _, state| {
-                state.watcher.check_timeout();
-                state.owner.prune_expired();
-                TimeoutAction::ToDuration(Duration::from_millis(500))
-            },
-        )
-        .map_err(|e| BackendError::Protocol(e.to_string()))?;
-
     while !state.should_stop {
         drain_x11_events(&mut state);
+        maybe_arm_transfer_timer(&handle, &mut state);
         event_loop
             .dispatch(None, &mut state)
             .map_err(|e| BackendError::Protocol(e.to_string()))?;
     }
 
     Ok(())
+}
+
+fn maybe_arm_transfer_timer(handle: &LoopHandle<'_, X11LoopState>, state: &mut X11LoopState) {
+    if state.timer_armed || (!state.watcher.is_active() && !state.owner.has_active_sends()) {
+        return;
+    }
+    state.timer_armed = true;
+    let _ = handle.insert_source(
+        Timer::from_duration(Duration::from_millis(500)),
+        |_, _, state| {
+            state.watcher.check_timeout();
+            state.owner.prune_expired();
+            if state.watcher.is_active() || state.owner.has_active_sends() {
+                TimeoutAction::ToDuration(Duration::from_millis(500))
+            } else {
+                state.timer_armed = false;
+                TimeoutAction::Drop
+            }
+        },
+    );
 }
 
 fn drain_x11_events(state: &mut X11LoopState) {
@@ -242,6 +256,11 @@ fn dispatch_x11_event(state: &mut X11LoopState, ev: Event) {
                 .owner
                 .handle_selection_request(&state.conn, &state.atoms, &req);
         }
+        Event::SelectionClear(clear) => {
+            if clear.selection == state.atoms.clipboard {
+                state.owner.clear();
+            }
+        }
         Event::PropertyNotify(prop) => {
             state
                 .watcher
@@ -249,7 +268,6 @@ fn dispatch_x11_event(state: &mut X11LoopState, ev: Event) {
             state.owner.handle_property_notify(&state.conn, &prop);
         }
         Event::Error(err) => {
-            let _ = xfixes::SELECTION_NOTIFY_EVENT;
             log::debug!("X11 protocol error event: {err:?}");
         }
         _ => {}

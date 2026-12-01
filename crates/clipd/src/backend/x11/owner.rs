@@ -9,7 +9,7 @@ use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
     Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt, EventMask, PropMode,
     PropertyNotifyEvent, SelectionNotifyEvent, SelectionRequestEvent, Window,
-    PROPERTY_NOTIFY_EVENT, SELECTION_NOTIFY_EVENT,
+    SELECTION_NOTIFY_EVENT,
 };
 
 use crate::backend::{BackendError, ClipContent};
@@ -206,6 +206,16 @@ impl SelectionOwner {
     pub fn prune_expired(&mut self) {
         self.active_sends.retain(|_, sender| !sender.is_expired());
     }
+
+    /// Release owned clipboard payload when another X11 client takes selection ownership.
+    pub fn clear(&mut self) {
+        self.content = None;
+        self.active_sends.clear();
+    }
+
+    pub fn has_active_sends(&self) -> bool {
+        !self.active_sends.is_empty()
+    }
 }
 
 fn send_selection_notify<C: Connection>(conn: &C, req: &SelectionRequestEvent, property: Atom) {
@@ -220,5 +230,4 @@ fn send_selection_notify<C: Connection>(conn: &C, req: &SelectionRequestEvent, p
     };
     let _ = conn.send_event(false, req.requestor, EventMask::NO_EVENT, ev);
     let _ = conn.flush();
-    let _ = PROPERTY_NOTIFY_EVENT;
 }

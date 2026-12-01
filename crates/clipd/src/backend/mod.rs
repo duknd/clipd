@@ -11,6 +11,25 @@ pub mod gnome;
 pub mod thread_handle;
 pub mod x11;
 
+/// Clipboard payload format preference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipFormat {
+    Text,
+    Image,
+}
+
+/// Choose preferred clipboard format when a source offers text and/or PNG.
+/// Text is preferred over image so rich editors (e.g. LibreOffice Calc) store text cleanly.
+pub fn choose_format(has_text: bool, has_png: bool) -> Option<ClipFormat> {
+    if has_text {
+        Some(ClipFormat::Text)
+    } else if has_png {
+        Some(ClipFormat::Image)
+    } else {
+        None
+    }
+}
+
 /// Clipboard payload transferred between backends and the core store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipContent {
@@ -135,5 +154,18 @@ impl Backend {
             Self::X11(handle) | Self::DataCtl(handle) => handle.shutdown(),
             Self::Gnome(gnome) => gnome.shutdown(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choose_format_prefers_text_over_png() {
+        assert_eq!(choose_format(true, true), Some(ClipFormat::Text));
+        assert_eq!(choose_format(false, true), Some(ClipFormat::Image));
+        assert_eq!(choose_format(true, false), Some(ClipFormat::Text));
+        assert_eq!(choose_format(false, false), None);
     }
 }

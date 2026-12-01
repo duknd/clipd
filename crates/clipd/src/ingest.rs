@@ -163,7 +163,7 @@ fn ingest_one(writer: &mut StoreWriter, content: ClipContent) -> bool {
             }
             match writer.insert_text("text/plain", &text, now) {
                 Ok(InsertOutcome::Inserted(_) | InsertOutcome::Bumped(_)) => true,
-                Ok(InsertOutcome::SkippedTooLarge) => false,
+                Ok(InsertOutcome::SkippedTooLarge | InsertOutcome::SkippedEmpty) => false,
                 Err(err) => {
                     error!("failed to store text item: {err}");
                     false
@@ -201,7 +201,7 @@ fn ingest_one(writer: &mut StoreWriter, content: ClipContent) -> bool {
             };
             match writer.insert_image(&item, now) {
                 Ok(InsertOutcome::Inserted(_) | InsertOutcome::Bumped(_)) => true,
-                Ok(InsertOutcome::SkippedTooLarge) => false,
+                Ok(InsertOutcome::SkippedTooLarge | InsertOutcome::SkippedEmpty) => false,
                 Err(err) => {
                     error!("failed to store image item: {err}");
                     false
@@ -271,7 +271,7 @@ fn to_rgba8(
             if pixels.len() < expected_px * 3 {
                 return Err("truncated RGB buffer".into());
             }
-            for chunk in pixels[..expected_px * 3].chunks_exact(3) {
+            for &chunk in pixels[..expected_px * 3].as_chunks::<3>().0 {
                 out.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
             }
         }
@@ -279,7 +279,7 @@ fn to_rgba8(
             if pixels.len() < expected_px * 2 {
                 return Err("truncated GrayA buffer".into());
             }
-            for chunk in pixels[..expected_px * 2].chunks_exact(2) {
+            for &chunk in pixels[..expected_px * 2].as_chunks::<2>().0 {
                 out.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
             }
         }
