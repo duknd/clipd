@@ -25,7 +25,6 @@ async-channel = "2.3"
 calloop = "0.14"
 calloop-wayland-source = "0.4"
 libc = "0.2"
-oneshot = "0.1"
 png = "0.17"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

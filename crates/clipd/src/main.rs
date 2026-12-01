@@ -44,22 +44,38 @@ fn main() -> ExitCode {
             app::run_gtk_app(false)
         }
         CliAction::Daemon => app::run_gtk_app(true),
-        CliAction::Quit | CliAction::Clear => app::run_gtk_app(true),
-        CliAction::Setup => {
-            match clipd_core::AppPaths::from_env().and_then(|p| Ok(setup::run_setup(&p))) {
-                Ok(Ok(())) => ExitCode::SUCCESS,
-                Ok(Err(e)) => {
-                    eprintln!("setup failed: {e}");
-                    ExitCode::FAILURE
-                }
+        CliAction::Quit => {
+            let _ = toggle_remote::try_remote_action("quit");
+            ExitCode::SUCCESS
+        }
+        CliAction::Clear => {
+            if toggle_remote::try_remote_action("clear") {
+                return ExitCode::SUCCESS;
+            }
+            match clipd_core::AppPaths::from_env()
+                .and_then(|p| clipd_core::StoreWriter::open(&p))
+                .and_then(|mut w| w.clear_all())
+            {
+                Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
-                    eprintln!("setup failed: {e}");
+                    eprintln!("clear failed: {e}");
                     ExitCode::FAILURE
                 }
             }
         }
+        CliAction::Setup => match clipd_core::AppPaths::from_env().map(|p| setup::run_setup(&p)) {
+            Ok(Ok(())) => ExitCode::SUCCESS,
+            Ok(Err(e)) => {
+                eprintln!("setup failed: {e}");
+                ExitCode::FAILURE
+            }
+            Err(e) => {
+                eprintln!("setup failed: {e}");
+                ExitCode::FAILURE
+            }
+        },
         CliAction::Unsetup => {
-            match clipd_core::AppPaths::from_env().and_then(|p| Ok(setup::run_unsetup(&p))) {
+            match clipd_core::AppPaths::from_env().map(|p| setup::run_unsetup(&p)) {
                 Ok(Ok(())) => ExitCode::SUCCESS,
                 Ok(Err(e)) => {
                     eprintln!("unsetup failed: {e}");

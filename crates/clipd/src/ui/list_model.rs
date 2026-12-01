@@ -41,10 +41,6 @@ impl ClipListModel {
         &self.store
     }
 
-    pub fn tab(&self) -> ListTab {
-        self.tab
-    }
-
     pub fn set_tab(&mut self, tab: ListTab, reader: &StoreReader) {
         self.tab = tab;
         self.reload(reader);

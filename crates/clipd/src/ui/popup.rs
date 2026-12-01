@@ -6,14 +6,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use clipd_core::{AppPaths, Config, ItemSummary, StoreReader};
-use gtk4::gdk::{self, Key, ModifierType};
+use clipd_core::{AppPaths, Config, StoreReader};
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{
-    Application, ApplicationWindow, Box as GtkBox, EventControllerKey, Label, ListItem, ListView,
-    MenuButton, Orientation, PolicyType, PropagationPhase, ScrolledWindow, SearchEntry,
-    SignalListItemFactory, SingleSelection, ToggleButton,
+    Application, ApplicationWindow, Box as GtkBox, Label, ListItem, ListView, MenuButton,
+    Orientation, PolicyType, ScrolledWindow, SearchEntry, SignalListItemFactory, SingleSelection,
+    ToggleButton,
 };
 
 use crate::backend::Target;
@@ -22,11 +21,10 @@ use crate::ingest::WriterHandle;
 use super::clip_object::ClipObject;
 use super::layer::try_configure_layer_shell;
 use super::list_model::{ClipListModel, ListTab};
+use super::popup_keys::{attach_key_controller, OnSelectCallback};
 use super::row::{bind_row_widget, build_row_widget};
 use super::settings_popover::build_settings_popover;
 use super::thumb_cache::{ThumbCache, THUMB_CACHE_CAPACITY};
-
-pub type OnSelectCallback = Rc<dyn Fn(ItemSummary, Option<Target>, bool)>;
 
 /// Pre-built clipboard popup window kept hidden between toggles for sub-50ms presentation.
 #[derive(Clone)]
@@ -36,10 +34,8 @@ pub struct PopupWindow {
     selection: SingleSelection,
     model: Rc<RefCell<ClipListModel>>,
     reader: Rc<StoreReader>,
-    writer: WriterHandle,
     current_target: Rc<RefCell<Option<Target>>>,
     tab_history: ToggleButton,
-    tab_pinned: ToggleButton,
 }
 
 impl PopupWindow {
@@ -237,87 +233,20 @@ impl PopupWindow {
             });
         }
 
-        // Keyboard navigation & actions
-        let key_ctrl = EventControllerKey::new();
-        key_ctrl.set_propagation_phase(PropagationPhase::Capture);
-        {
-            let window_weak = window.downgrade();
-            let selection = selection.clone();
-            let current_target = current_target.clone();
-            let on_select = on_select.clone();
-            let writer = writer.clone();
-            let reload_cb = reload_cb.clone();
-            let tab_history = tab_history.clone();
-            let tab_pinned = tab_pinned.clone();
-            key_ctrl.connect_key_pressed(move |_, key, _, mods| {
-                let ctrl = mods.contains(ModifierType::CONTROL_MASK);
-                let shift = mods.contains(ModifierType::SHIFT_MASK);
-
-                match key {
-                    Key::Escape => {
-                        if let Some(w) = window_weak.upgrade() {
-                            w.hide();
-                        }
-                        glib::Propagation::Stop
-                    }
-                    Key::Up => {
-                        let cur = selection.selected();
-                        if cur != gtk4::INVALID_LIST_POSITION && cur > 0 {
-                            selection.set_selected(cur - 1);
-                        }
-                        glib::Propagation::Stop
-                    }
-                    Key::Down => {
-                        let n = selection.n_items();
-                        let cur = selection.selected();
-                        if n > 0 && cur != gtk4::INVALID_LIST_POSITION && cur + 1 < n {
-                            selection.set_selected(cur + 1);
-                        }
-                        glib::Propagation::Stop
-                    }
-                    Key::Return | Key::KP_Enter => {
-                        if let Some(obj) = selection.selected_item().and_downcast::<ClipObject>() {
-                            on_select(obj.summary(), current_target.borrow().clone(), !shift);
-                        }
-                        glib::Propagation::Stop
-                    }
-                    Key::p | Key::P if ctrl => {
-                        if let Some(obj) = selection.selected_item().and_downcast::<ClipObject>() {
-                            let summary = obj.summary();
-                            let writer = writer.clone();
-                            let reload_cb = reload_cb.clone();
-                            glib::MainContext::default().spawn_local(async move {
-                                writer.set_pinned(summary.id, !summary.pinned).await;
-                                reload_cb();
-                            });
-                        }
-                        glib::Propagation::Stop
-                    }
-                    Key::Delete => {
-                        if let Some(obj) = selection.selected_item().and_downcast::<ClipObject>() {
-                            let summary = obj.summary();
-                            let writer = writer.clone();
-                            let reload_cb = reload_cb.clone();
-                            glib::MainContext::default().spawn_local(async move {
-                                writer.delete(summary.id).await;
-                                reload_cb();
-                            });
-                        }
-                        glib::Propagation::Stop
-                    }
-                    Key::Tab if ctrl => {
-                        if tab_history.is_active() {
-                            tab_pinned.set_active(true);
-                        } else {
-                            tab_history.set_active(true);
-                        }
-                        glib::Propagation::Stop
-                    }
-                    _ => glib::Propagation::Proceed,
-                }
-            });
-        }
-        window.add_controller(key_ctrl);
+        attach_key_controller(
+            &window,
+            &search_entry,
+            &scroller,
+            &model,
+            &reader,
+            &selection,
+            &current_target,
+            &on_select,
+            &writer,
+            &reload_cb,
+            &tab_history,
+            &tab_pinned,
+        );
 
         // Auto-hide when popup loses focus
         window.connect_is_active_notify(|win| {
@@ -338,15 +267,17 @@ impl PopupWindow {
             selection,
             model,
             reader,
-            writer,
             current_target,
             tab_history,
-            tab_pinned,
         }
     }
 
     pub fn is_visible(&self) -> bool {
         self.window.is_visible()
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.window.is_active()
     }
 
     pub fn hide(&self) {
@@ -378,9 +309,5 @@ impl PopupWindow {
         if self.window.is_visible() {
             self.model.borrow_mut().reload(&self.reader);
         }
-    }
-
-    pub fn writer(&self) -> &WriterHandle {
-        &self.writer
     }
 }

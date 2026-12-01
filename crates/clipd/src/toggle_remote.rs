@@ -22,14 +22,24 @@ pub fn read_activation_token() -> Option<String> {
 /// Attempt to invoke `org.gtk.Actions.Activate("toggle", [], platform_data)` on a running
 /// instance without paying GTK initialization cost. Returns `true` if handled remotely.
 pub fn try_remote_toggle() -> bool {
+    try_remote_action("toggle")
+}
+
+/// Invoke any zero-argument GApplication action (`"toggle"`, `"quit"`, `"clear"`) on a running
+/// primary instance without initializing GTK.
+pub fn try_remote_action(action_name: &str) -> bool {
     let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
         return false;
     };
 
     let object_path = format!("/{}", APP_ID.replace('.', "/"));
-    let platform_data = build_platform_data(read_activation_token().as_deref());
+    let platform_data = if action_name == "toggle" {
+        build_platform_data(read_activation_token().as_deref())
+    } else {
+        build_platform_data(None)
+    };
     let params = glib::Variant::tuple_from_iter([
-        "toggle".to_variant(),
+        action_name.to_variant(),
         Vec::<glib::Variant>::new().to_variant(),
         platform_data,
     ]);

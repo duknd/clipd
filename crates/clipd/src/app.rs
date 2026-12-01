@@ -6,11 +6,9 @@
 use std::cell::RefCell;
 #[cfg(feature = "gui")]
 use std::rc::Rc;
-#[cfg(feature = "gui")]
-use std::time::Duration;
 
 #[cfg(feature = "gui")]
-use clipd_core::{AppPaths, Config, StoreReader, APP_ID};
+use clipd_core::{AppPaths, StoreReader, APP_ID};
 #[cfg(feature = "gui")]
 use gtk4::gdk::Display;
 #[cfg(feature = "gui")]
@@ -29,7 +27,9 @@ use crate::backend::{datactl, gnome, x11, Backend, BackendEvent};
 #[cfg(feature = "gui")]
 use crate::ingest::WriterHandle;
 #[cfg(feature = "gui")]
-use crate::toggle_remote::read_activation_token;
+use crate::notify::notify_message;
+#[cfg(feature = "gui")]
+use crate::setup::{has_setup_marker, run_setup};
 #[cfg(feature = "gui")]
 use crate::ui::popup::PopupWindow;
 
@@ -71,6 +71,13 @@ pub fn run_gtk_app(start_hidden: bool) -> std::process::ExitCode {
 
     {
         let state = state.clone();
+        app.connect_activate(move |_| {
+            toggle_popup(&state, None);
+        });
+    }
+
+    {
+        let state = state.clone();
         app.connect_command_line(move |app, cmd| {
             let args: Vec<String> = cmd
                 .arguments()
@@ -81,7 +88,7 @@ pub fn run_gtk_app(start_hidden: bool) -> std::process::ExitCode {
 
             if args.iter().any(|a| a == "--quit") {
                 app.quit();
-                return 0.into();
+                return 0;
             }
 
             if args.iter().any(|a| a == "--clear") {
@@ -93,16 +100,20 @@ pub fn run_gtk_app(start_hidden: bool) -> std::process::ExitCode {
                         popup.refresh_if_visible();
                     });
                 }
-                return 0.into();
+                return 0;
             }
 
             let is_daemon =
                 args.iter().any(|a| a == "--daemon") || (start_hidden && args.is_empty());
             if !is_daemon {
-                let token = read_activation_token();
+                let token = cmd
+                    .getenv("XDG_ACTIVATION_TOKEN")
+                    .or_else(|| cmd.getenv("DESKTOP_STARTUP_ID"))
+                    .map(|s| s.to_string())
+                    .filter(|s| !s.trim().is_empty());
                 toggle_popup(&state, token);
             }
-            0.into()
+            0
         });
     }
 
@@ -131,9 +142,27 @@ impl AppRuntime {
     fn init(app: &Application) -> Result<Self, String> {
         let paths = AppPaths::from_env().map_err(|e| e.to_string())?;
         paths.ensure_dirs().map_err(|e| e.to_string())?;
-        let config = Rc::new(RefCell::new(
-            Config::load_or_default(&paths.config_path).map_err(|e| e.to_string())?,
-        ));
+
+        // First-run desktop integration setup (idempotent)
+        if !has_setup_marker(&paths) {
+            if let Err(err) = run_setup(&paths) {
+                log::warn!("first-run setup warning: {err}");
+            } else if detect_session() == SessionKind::GnomeWayland {
+                let app_gio: gio::Application = app.clone().upcast();
+                notify_message(
+                    &app_gio,
+                    "clipd",
+                    "Đăng xuất một lần để kích hoạt phím tắt Super+V",
+                );
+            }
+        }
+
+        let (loaded_cfg, cfg_err) = crate::cli::load_config_lenient(&paths.config_path);
+        if let Some(msg) = cfg_err {
+            let app_gio: gio::Application = app.clone().upcast();
+            notify_message(&app_gio, "clipd", &msg);
+        }
+        let config = Rc::new(RefCell::new(loaded_cfg));
 
         let (change_tx, change_rx) = async_channel::unbounded::<()>();
         let writer =
@@ -175,17 +204,26 @@ impl AppRuntime {
             }
         };
 
-        // Forward backend events to ingest worker
+        // Forward backend events to ingest worker and notify once on persistent unavailability
         {
             let writer = writer.clone();
+            let app_gio: gio::Application = app.clone().upcast();
             glib::MainContext::default().spawn_local(async move {
+                let mut warned = false;
                 while let Ok(ev) = events_rx.recv().await {
                     match ev {
                         BackendEvent::Changed(content) => writer.ingest(content),
                         BackendEvent::Unavailable(reason) => {
                             log::warn!("clipboard backend unavailable: {reason}");
+                            if !warned {
+                                warned = true;
+                                notify_message(&app_gio, "clipd", &reason);
+                            }
                         }
-                        BackendEvent::Available => log::info!("clipboard backend available"),
+                        BackendEvent::Available => {
+                            warned = false;
+                            log::info!("clipboard backend available");
+                        }
                     }
                 }
             });
@@ -225,6 +263,12 @@ impl AppRuntime {
                                     p.hide();
                                 }
                             },
+                            || {
+                                popup_slot
+                                    .borrow()
+                                    .as_ref()
+                                    .is_some_and(PopupWindow::is_active)
+                            },
                         )
                         .await;
                     });
@@ -245,7 +289,7 @@ impl AppRuntime {
             });
         }
 
-        // Register `app.toggle` GAction with optional activation token parameter
+        // Register `app.toggle`, `app.quit`, and `app.clear` GActions
         let toggle_action = gio::SimpleAction::new("toggle", None);
         {
             let backend = backend.clone();
@@ -253,21 +297,45 @@ impl AppRuntime {
             toggle_action.connect_activate(move |_, _| {
                 let backend = backend.clone();
                 let popup = popup.clone();
-                let token = read_activation_token();
                 glib::MainContext::default().spawn_local(async move {
                     if popup.is_visible() {
                         popup.hide();
                     } else {
                         let target = backend.capture_target().await;
-                        popup.present_with_target(target, token.as_deref());
+                        popup.present_with_target(target, None);
                     }
                 });
             });
         }
         app.add_action(&toggle_action);
 
+        let quit_action = gio::SimpleAction::new("quit", None);
+        {
+            let app_weak = app.downgrade();
+            quit_action.connect_activate(move |_, _| {
+                if let Some(app) = app_weak.upgrade() {
+                    app.quit();
+                }
+            });
+        }
+        app.add_action(&quit_action);
+
+        let clear_action = gio::SimpleAction::new("clear", None);
+        {
+            let writer = writer.clone();
+            let popup = popup.clone();
+            clear_action.connect_activate(move |_, _| {
+                let writer = writer.clone();
+                let popup = popup.clone();
+                glib::MainContext::default().spawn_local(async move {
+                    writer.clear_all().await;
+                    popup.refresh_if_visible();
+                });
+            });
+        }
+        app.add_action(&clear_action);
+
         let _hold = app.hold();
-        let _ = Duration::from_secs(0);
         Ok(Self {
             backend,
             writer,
@@ -279,14 +347,13 @@ impl AppRuntime {
 
 #[cfg(feature = "gui")]
 fn toggle_popup(state: &Rc<RefCell<Option<AppRuntime>>>, token: Option<String>) {
-    let Some(rt) = state
+    let Some((backend, popup)) = state
         .borrow()
         .as_ref()
         .map(|r| (r.backend.clone(), r.popup.clone()))
     else {
         return;
     };
-    let (backend, popup) = rt;
     glib::MainContext::default().spawn_local(async move {
         if popup.is_visible() {
             popup.hide();
