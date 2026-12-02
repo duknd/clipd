@@ -48,6 +48,8 @@ assets = [
 ]
 
 [package.metadata.deb.variants.layershell]
+# Same package name as the default build, so "apt remove clipd" and upgrades work for both.
+name = "clipd"
 depends = "$auto, libgtk-4-1, libgtk4-layer-shell0"
 
 [package.metadata.generate-rpm]
