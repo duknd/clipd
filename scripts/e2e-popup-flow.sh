@@ -31,10 +31,37 @@ cleanup() {
 }
 trap cleanup EXIT
 
-sleep 1
+# Wait for Xvfb to accept connections instead of sleeping a fixed time.
+for _ in $(seq 1 100); do
+  [[ -S "/tmp/.X11-unix/X${DISPLAY_NUM#:}" ]] && break
+  sleep 0.1
+done
+[[ -S "/tmp/.X11-unix/X${DISPLAY_NUM#:}" ]] || { echo "FAIL: Xvfb did not start on ${DISPLAY_NUM}" >&2; exit 1; }
 
 dbus-run-session -- bash -c "
   set -euo pipefail
+  fail() { echo \"FAIL: \$*\" >&2; exit 1; }
+  # Waits until clipd-popup has mapped its window, so key presses are not lost.
+  wait_popup_window() {
+    local pid=''
+    for _ in \$(seq 1 100); do
+      pid=\$(pgrep -x clipd-popup | head -n1 || true)
+      [[ -n \"\$pid\" ]] && break
+      sleep 0.05
+    done
+    [[ -n \"\$pid\" ]] || fail 'clipd-popup did not start'
+    timeout 10 xdotool search --sync --onlyvisible --pid \"\$pid\" >/dev/null || fail 'clipd-popup window never became visible'
+    echo \"\$pid\"
+  }
+  # Polls the CLIPBOARD selection until it holds the expected text.
+  wait_clipboard() {
+    for _ in \$(seq 1 40); do
+      [[ \"\$(xclip -o -selection clipboard 2>/dev/null || true)\" == \"\$1\" ]] && return 0
+      sleep 0.1
+    done
+    fail \"clipboard is '\$(xclip -o -selection clipboard 2>/dev/null || true)', expected '\$1' (\$2)\"
+  }
+
   \"${DAEMON_BIN}\" --daemon >/dev/null 2>&1 &
   DPID=\$!
   trap 'kill \$DPID 2>/dev/null || true' EXIT
@@ -48,36 +75,23 @@ dbus-run-session -- bash -c "
 
   # 1. R3-02: Activation token propagated when daemon is already running
   XDG_ACTIVATION_TOKEN=abc-token-test \"${DAEMON_BIN}\" --toggle
-  PPID_VAL=''
-  for _ in \$(seq 1 40); do
-    PPID_VAL=\$(pgrep -x clipd-popup | head -n1 || true)
-    [[ -n \"\${PPID_VAL}\" ]] && break
-    sleep 0.05
-  done
-  test -n \"\${PPID_VAL}\"
-  tr '\0' '\n' < \"/proc/\${PPID_VAL}/environ\" | grep -qx 'XDG_ACTIVATION_TOKEN=abc-token-test'
+  PPID_VAL=\$(wait_popup_window)
+  tr '\0' '\n' < \"/proc/\${PPID_VAL}/environ\" | grep -qx 'XDG_ACTIVATION_TOKEN=abc-token-test' ||
+    fail 'activation token was not passed to clipd-popup'
 
   # 2. Shift+Enter on second row (first-item) -> copy-only, daemon serves CLIPBOARD
-  sleep 0.3
   xdotool key Down
   sleep 0.1
   xdotool key shift+Return
-  sleep 0.5
-  OUT=\$(xclip -o -selection clipboard)
-  test \"\${OUT}\" = 'first-item'
+  wait_clipboard 'first-item' 'Shift+Enter copy-only'
 
   # 3. R3-06: Esc closes popup without leaving zombie process
   \"${DAEMON_BIN}\" --toggle
-  for _ in \$(seq 1 40); do
-    pgrep -x clipd-popup >/dev/null && break
-    sleep 0.05
-  done
-  sleep 0.2
+  wait_popup_window >/dev/null
   xdotool key Escape
   sleep 0.4
   if ps -eo stat,comm | awk '\$2 == \"clipd-popup\" && \$1 ~ /^Z/' | grep -q clipd-popup; then
-    echo 'FAIL: clipd-popup left a zombie process' >&2
-    exit 1
+    fail 'clipd-popup left a zombie process'
   fi
 
   # 4. R3-03: Unauthorized D-Bus Activate(select) without valid secret is rejected
@@ -88,7 +102,7 @@ dbus-run-session -- bash -c "
     select '[<(int64 2, true, \"bad-secret\")>]' '{}' >/dev/null
   sleep 0.3
   OUT_AFTER=\$(xclip -o -selection clipboard)
-  test \"\${OUT_AFTER}\" = 'first-item'
+  [[ \"\${OUT_AFTER}\" == 'first-item' ]] || fail \"select with a bad secret changed the clipboard to '\${OUT_AFTER}'\"
 
   \"${DAEMON_BIN}\" --quit || true
   wait \$DPID 2>/dev/null || true
