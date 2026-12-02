@@ -4,6 +4,8 @@
 Run `clipd --setup` (automatically triggered on first daemon start), then log out and back in once.
 - Enables `clipd-legacy@duknd.github.io` (GNOME 42–44) and `clipd@duknd.github.io` (GNOME 45+).
 - Backs up `org.gnome.shell.keybindings toggle-message-tray` and frees `<Super>v` for `clipd`.
+- Other clipboard extensions (Clipboard Indicator, Pano, GPaste) often bind `<Super>v` too. Disable them, or give clipd another shortcut:
+  `gsettings set org.gnome.shell.extensions.clipd toggle-shortcut "['<Super><Alt>v']"`
 
 ## KDE Plasma 6
 1. Disable or rebind Klipper's `Meta+V` shortcut in **System Settings → Shortcuts → Klipper**.

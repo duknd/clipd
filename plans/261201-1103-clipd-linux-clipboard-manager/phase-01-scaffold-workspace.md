@@ -43,8 +43,8 @@ clipd/
 5. License **GPL-3.0-or-later** (`LICENSE` + SPDX header `// SPDX-License-Identifier: GPL-3.0-or-later`). App ID **`io.github.duknd.Clipd`** (GitHub `duknd`).
 
 ## Success Criteria
-- [ ] `cargo build` OK trên Ubuntu 22.04 (GTK 4.6) *(chưa chạy local do host thiếu `libgtk-4-dev`)*
-- [ ] CI xanh trên runner ubuntu-22.04 *(chưa push GitHub)*
+- [x] `cargo build` OK trên Ubuntu 22.04 (GTK 4.6) *(container Ubuntu 22.04, GTK 4.6.9)*
+- [x] CI xanh trên runner ubuntu-22.04 *(PR #1)*
 - [x] README nêu mục tiêu, DE hỗ trợ, trạng thái pre-alpha
 - [x] `cargo fmt --all -- --check`, `cargo clippy -p clipd-core --all-targets -- -D warnings`, `cargo test -p clipd-core` pass
 

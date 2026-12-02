@@ -50,7 +50,7 @@ dependencies: [6, 7]
 - [ ] VM sạch từng định dạng → login → daemon chạy; GNOME: sau 1 lần đăng xuất Super+V hoạt động; DE khác theo docs
 - [ ] .deb trên **Kubuntu** (Plasma 6): popup có focus, nổi giữa màn hình
 - [ ] `clipd --unsetup` + remove → không còn autostart/extension, `<Super>v` của message tray được trả lại
-- [ ] Daemon bị kill → Super+V vẫn mở được popup (D-Bus activation / launch)
+- [x] Daemon bị kill → Super+V vẫn mở được popup (D-Bus activation / launch) *(D-Bus activation qua `.service` và `clipd --toggle` khi daemon đã chết đều mở lại được, lịch sử giữ nguyên)*
 
 ## Risk Assessment
 - Bản đóng kèm gtk4-layer-shell phải được cập nhật bảo mật theo bản upstream → theo dõi release.

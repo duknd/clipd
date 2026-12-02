@@ -54,7 +54,7 @@ impl Backend {
 
 ## Success Criteria (Definition of Done = hàng X11 trong ma trận pass)
 - [ ] Copy text từ gedit/Firefox/terminal → vào store; copy do clipd set → không ghi lại
-- [ ] Screenshot 4K (> 5MB) nhận đủ qua INCR; nguồn treo → timeout 2s, thread vẫn sống
+- [ ] Screenshot 4K (> 5MB) nhận đủ qua INCR; nguồn treo → timeout 2s, thread vẫn sống *(PNG 4K 8,3 MB qua INCR lưu đúng từng byte, file 0600; nguồn treo chưa kiểm)*
 - [ ] `set` rồi Ctrl+V tay ở app khác → đúng nội dung (text + ảnh)
 - [ ] XTest dán vào gedit; cửa sổ đích đổi → `TargetMismatch`
 

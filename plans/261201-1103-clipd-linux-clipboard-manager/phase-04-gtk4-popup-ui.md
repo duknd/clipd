@@ -50,8 +50,8 @@ GtkApplication single-instance, daemon mode, popup lịch sử/pin với search,
 7. Nối backend event → ingest worker → StoreWriter → prepend model nếu popup mở.
 
 ## Success Criteria
-- [ ] `clipd --toggle` 20 lần: bật/tắt không lag, chỉ 1 instance chính
-- [ ] Đo từ keypress (timestamp của extension trên GNOME / wrapper `date +%s%N` ở DE khác) → frame đầu < 100ms; trong instance chính < 50ms
+- [x] `clipd --toggle` 20 lần: bật/tắt không lag, chỉ 1 instance chính *(Xvfb, `.deb` cài trên Ubuntu 22.04 sạch: 20/20 đúng, 1 daemon, 0 zombie)*
+- [ ] Đo từ keypress (timestamp của extension trên GNOME / wrapper `date +%s%N` ở DE khác) → frame đầu < 100ms; trong instance chính < 50ms *(Xvfb, `.deb` cài sạch: 71–79 ms; chờ đo trên máy thật)*
 - [ ] Popup có focus ngay trên GNOME X11 (Wayland kiểm ở phase 6), Sway, Hyprland, KDE
 - [ ] 50k item: mở popup + cuộn + search mượt, RSS không tăng theo số item
 - [ ] Toàn bộ thao tác làm được chỉ bằng bàn phím
