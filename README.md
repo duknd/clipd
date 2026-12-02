@@ -12,6 +12,12 @@ Lightweight Linux clipboard history manager written in Rust + GTK4 (`Win+V` styl
 - **Tray icon:** top bar button from the clipd GNOME extension; StatusNotifierItem for KDE Plasma, waybar (Sway/Hyprland) and other SNI hosts. Menu: open history, clear history (pins kept), quit.
 - **Secure by default:** `0700` directories, `0600` database/config/images, `secure_delete=ON`, FTS5 `secure-delete`, authenticated D-Bus bridge.
 
+## Install
+```bash
+curl -fsSL https://raw.githubusercontent.com/duknd/clipd/master/scripts/install.sh | bash
+```
+The script picks the right package from the latest [release](https://github.com/duknd/clipd/releases) (.deb, .rpm or portable tarball), verifies its checksum, installs it and runs `clipd --setup`. See the [Install Guide](docs/install.md) for manual downloads.
+
 ## Popup Keyboard Shortcuts
 - `↑` / `↓`: Di chuyển chọn mục
 - `Enter`: Copy và tự động dán vào cửa sổ trước đó
@@ -38,6 +44,7 @@ cargo test -p clipd --no-default-features
 - [Hotkeys & Compositor Config](docs/hotkeys.md)
 - [Uninstall Guide](docs/uninstall.md)
 - [Test Matrix](docs/test-matrix.md)
+- [Releasing](docs/release.md)
 
 ## License
 `GPL-3.0-or-later` — see [LICENSE](LICENSE).

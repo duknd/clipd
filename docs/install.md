@@ -1,5 +1,22 @@
 # Installing clipd
 
+## Quick Install
+```bash
+curl -fsSL https://raw.githubusercontent.com/duknd/clipd/master/scripts/install.sh | bash
+```
+
+The script (`scripts/install.sh`, x86_64 only):
+- downloads the latest release from GitHub Releases and checks it against `SHA256SUMS`;
+- installs the `-layershell.deb` when apt can satisfy it (Ubuntu 26.04+), otherwise the `-jammy.deb` on Debian/Ubuntu, the `.rpm` with dnf, and the portable tarball elsewhere;
+- uses `sudo` only for the package install, then runs `clipd --setup` as you.
+
+Pin a version with `CLIPD_VERSION=0.1.0`:
+```bash
+curl -fsSL https://raw.githubusercontent.com/duknd/clipd/master/scripts/install.sh | CLIPD_VERSION=0.1.0 bash
+```
+
+To install by hand, download a package from the [Releases page](https://github.com/duknd/clipd/releases) and follow the matching section below.
+
 ## Which Package Should I Use?
 
 | Distribution | Package | Layer-shell overlay |
@@ -32,6 +49,7 @@ cd clipd-*
 sudo ./install.sh
 clipd --setup
 ```
+The tarball installs to `/usr/local` and keeps its uninstaller at `/usr/local/share/clipd/uninstall.sh`.
 
 ## Tray Icon
 The menu has: open history, clear history (behind a submenu; pinned items are kept), and quit clipd.
