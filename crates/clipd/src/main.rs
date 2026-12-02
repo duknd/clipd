@@ -20,7 +20,8 @@ use std::process::ExitCode;
 use cli::{parse_args, CliAction, HELP_TEXT};
 
 fn main() -> ExitCode {
-    env_logger::init();
+    // Warnings explain auto-paste fallbacks in the journal without RUST_LOG.
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
     let args: Vec<String> = env::args().skip(1).collect();
     let action = match parse_args(&args) {

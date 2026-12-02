@@ -123,6 +123,7 @@ pub async fn select_and_paste(
             }
             return;
         }
+        warn!("auto-paste skipped: no target window was captured when the popup opened");
         notify_copied(app);
         return;
     };
@@ -142,6 +143,7 @@ pub async fn select_and_paste(
     }
 
     let key = pick_paste_key(&target.app, config);
+    debug!("pasting into {target:?} with {key:?}");
     let outcome = backend.paste(&target, key).await;
     match decide_paste_step(true, focus_ok, outcome.as_ref().map(|v| *v)) {
         PasteStep::Done => {
@@ -151,8 +153,9 @@ pub async fn select_and_paste(
             );
         }
         PasteStep::NotifyCopied => {
-            if let Err(err) = outcome {
-                warn!("paste failed: {err}");
+            match &outcome {
+                Err(err) => warn!("paste failed: {err}"),
+                Ok(other) => warn!("auto-paste fell back to copy-only: {other:?}"),
             }
             notify_copied(app);
         }
