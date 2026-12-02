@@ -14,6 +14,7 @@ rm -f "${PREFIX}/bin/clipd" \
   "${PREFIX}/share/dbus-1/services/io.github.duknd.Clipd.service" \
   "${PREFIX}/share/icons/hicolor/scalable/apps/io.github.duknd.Clipd.svg" \
   "${PREFIX}/share/icons/hicolor/symbolic/apps/io.github.duknd.Clipd-symbolic.svg"
+rm -rf "${PREFIX}/share/clipd"
 
 if [[ "${PREFIX}" == "/usr" || "${PREFIX}" == "/usr/local" ]]; then
   rm -f "/etc/xdg/autostart/clipd-autostart.desktop"

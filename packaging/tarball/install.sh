@@ -66,4 +66,7 @@ if command -v glib-compile-schemas >/dev/null 2>&1; then
   glib-compile-schemas "${SCHEMA_DIR}" || true
 fi
 
+# Keep the uninstaller next to the installed files; the unpacked tarball is usually deleted.
+install -Dm755 "${SCRIPT_DIR}/uninstall.sh" "${PREFIX}/share/clipd/uninstall.sh"
+
 echo "Installed clipd to ${PREFIX}. Run '${PREFIX}/bin/clipd --setup' as your user."
