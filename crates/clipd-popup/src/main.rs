@@ -62,6 +62,13 @@ type PopupRuntime = (AppPaths, Rc<StoreReader>, Rc<RefCell<clipd_core::Config>>)
 fn main() -> ExitCode {
     env_logger::init();
     enforce_secure_umask();
+    // The daemon hands the session secret over a stdin pipe; a TTY means a manual launch,
+    // which would otherwise block forever waiting for input.
+    // SAFETY: `isatty` only inspects file descriptor 0.
+    if unsafe { libc::isatty(libc::STDIN_FILENO) } == 1 {
+        eprintln!("clipd-popup is started by the clipd daemon; run `clipd --toggle` instead.");
+        return ExitCode::FAILURE;
+    }
     daemon_client::init_secret_from_stdin();
 
     let toggle_ts_ms = std::env::var("CLIPD_TOGGLE_TS_MS")

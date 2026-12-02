@@ -2,8 +2,8 @@
 
 //! Popup process spawning, one-time stdin secret verification, and zombie reaping.
 
-use std::cell::RefCell;
-use std::io::{Read, Write};
+use std::cell::{Cell, RefCell};
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -20,6 +20,8 @@ struct ActivePopup {
 #[derive(Clone, Default)]
 pub struct PopupManager {
     active: Rc<RefCell<Option<ActivePopup>>>,
+    /// True while a toggle is capturing the target and spawning the popup.
+    spawning: Rc<Cell<bool>>,
 }
 
 impl PopupManager {
@@ -64,56 +66,76 @@ impl PopupManager {
             send_sigterm(ap.pid);
             return;
         }
+        // Ignore repeated toggles while a previous spawn is still capturing the target,
+        // otherwise two popups could be started.
+        if self.spawning.replace(true) {
+            return;
+        }
 
         let toggle_ts = monotonic_ms();
         let backend = backend.clone();
         let active = self.active.clone();
+        let spawning = self.spawning.clone();
         glib::MainContext::default().spawn_local(async move {
             let target = backend.capture_target().await;
-            if active.borrow().is_some() {
-                return;
+            if active.borrow().is_none() {
+                spawn_popup(&active, target, token, toggle_ts);
             }
-
-            let secret = generate_secret_hex();
-            let mut cmd = Command::new(resolve_popup_bin());
-            cmd.stdin(Stdio::piped());
-            cmd.env("CLIPD_TOGGLE_TS_MS", toggle_ts.to_string());
-            if std::env::var_os("GSK_RENDERER").is_none() {
-                cmd.env("GSK_RENDERER", "cairo");
-            }
-            if let Some(tok) = token.filter(|t| !t.trim().is_empty()) {
-                cmd.env("XDG_ACTIVATION_TOKEN", &tok);
-                cmd.env("DESKTOP_STARTUP_ID", &tok);
-            }
-
-            match cmd.spawn() {
-                Ok(mut child) => {
-                    if let Some(mut stdin) = child.stdin.take() {
-                        let _ = writeln!(stdin, "{secret}");
-                    }
-                    let pid = child.id() as i32;
-                    // GLib child_watch_add_local reaps the child process; avoid double-reap.
-                    std::mem::forget(child);
-
-                    *active.borrow_mut() = Some(ActivePopup {
-                        pid,
-                        secret,
-                        target,
-                    });
-
-                    let active_watch = active.clone();
-                    glib::child_watch_add_local(glib::Pid(pid), move |_, _| {
-                        let mut guard = active_watch.borrow_mut();
-                        if guard.as_ref().is_some_and(|ap| ap.pid == pid) {
-                            *guard = None;
-                        }
-                    });
-                }
-                Err(err) => {
-                    log::error!("failed to spawn clipd-popup: {err}");
-                }
-            }
+            spawning.set(false);
         });
+    }
+}
+
+/// Spawn `clipd-popup`, hand it the one-time secret over stdin, and reap it via GLib child watch.
+fn spawn_popup(
+    active: &Rc<RefCell<Option<ActivePopup>>>,
+    target: Option<Target>,
+    token: Option<String>,
+    toggle_ts: i64,
+) {
+    let Some(secret) = generate_secret_hex() else {
+        log::error!(
+            "kernel CSPRNG unavailable; refusing to spawn clipd-popup without a session secret"
+        );
+        return;
+    };
+    let mut cmd = Command::new(resolve_popup_bin());
+    cmd.stdin(Stdio::piped());
+    cmd.env("CLIPD_TOGGLE_TS_MS", toggle_ts.to_string());
+    if std::env::var_os("GSK_RENDERER").is_none() {
+        cmd.env("GSK_RENDERER", "cairo");
+    }
+    if let Some(tok) = token.filter(|t| !t.trim().is_empty()) {
+        cmd.env("XDG_ACTIVATION_TOKEN", &tok);
+        cmd.env("DESKTOP_STARTUP_ID", &tok);
+    }
+
+    match cmd.spawn() {
+        Ok(mut child) => {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = writeln!(stdin, "{secret}");
+            }
+            let pid = child.id() as i32;
+            // GLib child_watch_add_local reaps the child process; avoid double-reap.
+            std::mem::forget(child);
+
+            *active.borrow_mut() = Some(ActivePopup {
+                pid,
+                secret,
+                target,
+            });
+
+            let active_watch = active.clone();
+            glib::child_watch_add_local(glib::Pid(pid), move |_, _| {
+                let mut guard = active_watch.borrow_mut();
+                if guard.as_ref().is_some_and(|ap| ap.pid == pid) {
+                    *guard = None;
+                }
+            });
+        }
+        Err(err) => {
+            log::error!("failed to spawn clipd-popup: {err}");
+        }
     }
 }
 
@@ -150,16 +172,24 @@ fn monotonic_ms() -> i64 {
     0
 }
 
-fn generate_secret_hex() -> String {
+/// Generate a 128-bit hex session secret from the kernel CSPRNG (`getrandom(2)`).
+/// Returns `None` when randomness is unavailable so callers fail closed.
+fn generate_secret_hex() -> Option<String> {
     let mut bytes = [0u8; 16];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut bytes);
-    } else {
-        let t = monotonic_ms() as u64;
-        bytes[..8].copy_from_slice(&t.to_le_bytes());
-        bytes[8..12].copy_from_slice(&std::process::id().to_le_bytes());
+    let mut filled = 0usize;
+    while filled < bytes.len() {
+        let remaining = &mut bytes[filled..];
+        // SAFETY: `getrandom` writes at most `remaining.len()` bytes into `remaining`.
+        let n = unsafe { libc::getrandom(remaining.as_mut_ptr().cast(), remaining.len(), 0) };
+        if n < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return None;
+        }
+        filled += n as usize;
     }
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn constant_time_eq(a: &str, b: &str) -> bool {
@@ -200,5 +230,22 @@ mod tests {
         // Replay with the same secret must be rejected
         assert!(mgr.take_select_target("deadbeef01234567").is_none());
         assert!(!mgr.verify_secret("deadbeef01234567"));
+    }
+
+    #[test]
+    fn generates_distinct_128_bit_hex_secrets() {
+        let a = generate_secret_hex().expect("getrandom available");
+        let b = generate_secret_hex().expect("getrandom available");
+        assert_eq!(a.len(), 32);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn repeated_toggle_while_spawning_is_ignored() {
+        let mgr = PopupManager::new();
+        assert!(!mgr.spawning.replace(true));
+        // A second toggle observes the in-flight spawn and must not start another one.
+        assert!(mgr.spawning.replace(true));
     }
 }
