@@ -1,13 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
+/* The rounded panel is painted by .c-root: GTK would mark the corners of an opaque,
+ * undecorated window as opaque too, and the compositor would fill them. */
 window.c-popup {
-    border-radius: 12px;
-    border: 1px solid alpha(@borders, 0.75);
-    background-color: @window_bg_color;
+    background-color: transparent;
 }
 
 .c-root {
     padding: 10px;
+    border-radius: 12px;
+    border: 1px solid alpha(@borders, 0.75);
+    /* GTK's built-in theme defines theme_bg_color but not window_bg_color. */
+    background-color: @theme_bg_color;
 }
 
 .c-header {
