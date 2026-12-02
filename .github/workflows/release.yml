@@ -157,4 +157,17 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          # Prepended to the generated notes.
+          body: |
+            ## Install
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/duknd/clipd/master/scripts/install.sh | bash
+            ```
+            The installer picks the package for your distribution (.deb, .rpm or tarball), checks it against `SHA256SUMS` and runs `clipd --setup`.
+
+            ## Uninstall
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/duknd/clipd/master/scripts/install.sh | bash -s -- --uninstall
+            ```
+            Your history in `~/.local/share/clipd` is kept. Manual steps: [install](https://github.com/duknd/clipd/blob/master/docs/install.md), [uninstall](https://github.com/duknd/clipd/blob/master/docs/uninstall.md).
           generate_release_notes: true

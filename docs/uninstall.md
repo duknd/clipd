@@ -19,4 +19,7 @@ Then remove the package:
 - Arch: `sudo pacman -R clipd`
 - Tarball: `sudo /usr/local/share/clipd/uninstall.sh`
 
-Your clipboard history in `~/.local/share/clipd` is preserved unless you remove it manually.
+Your clipboard history in `~/.local/share/clipd` and settings in `~/.config/clipd` are preserved. To delete them too:
+```bash
+rm -rf ~/.local/share/clipd ~/.config/clipd
+```

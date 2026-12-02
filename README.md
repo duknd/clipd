@@ -18,6 +18,12 @@ curl -fsSL https://raw.githubusercontent.com/duknd/clipd/master/scripts/install.
 ```
 The script picks the right package from the latest [release](https://github.com/duknd/clipd/releases) (.deb, .rpm or portable tarball), verifies its checksum, installs it and runs `clipd --setup`. See the [Install Guide](docs/install.md) for manual downloads.
 
+## Uninstall
+```bash
+curl -fsSL https://raw.githubusercontent.com/duknd/clipd/master/scripts/install.sh | bash -s -- --uninstall
+```
+This restores your shortcuts and GNOME extension list (`clipd --unsetup`), then removes the package. Your history is kept; to delete it too, run `rm -rf ~/.local/share/clipd ~/.config/clipd`. See the [Uninstall Guide](docs/uninstall.md) for manual removal.
+
 ## Popup Keyboard Shortcuts
 - `↑` / `↓`: Di chuyển chọn mục
 - `Enter`: Copy và tự động dán vào cửa sổ trước đó
