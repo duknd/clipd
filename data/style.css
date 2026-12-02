@@ -23,6 +23,15 @@ window.c-popup {
     margin-bottom: 6px;
 }
 
+.c-settings {
+    padding: 4px 2px;
+}
+
+.c-settings > label {
+    margin-top: 6px;
+    opacity: 0.8;
+}
+
 .c-tab-btn {
     padding: 4px 12px;
     border-radius: 6px;

@@ -33,6 +33,7 @@ pub fn attach_key_controller(
     reload_cb: &Rc<dyn Fn()>,
     tab_history: &ToggleButton,
     tab_pinned: &ToggleButton,
+    settings_btn: &ToggleButton,
 ) {
     let key_ctrl = EventControllerKey::new();
     key_ctrl.set_propagation_phase(PropagationPhase::Capture);
@@ -47,8 +48,17 @@ pub fn attach_key_controller(
     let reload_cb = reload_cb.clone();
     let tab_history = tab_history.clone();
     let tab_pinned = tab_pinned.clone();
+    let settings_btn = settings_btn.clone();
 
     key_ctrl.connect_key_pressed(move |_, key, _, mods| {
+        // The settings page handles its own keys; Escape takes it back to the list.
+        if settings_btn.is_active() {
+            if key == Key::Escape {
+                settings_btn.set_active(false);
+                return glib::Propagation::Stop;
+            }
+            return glib::Propagation::Proceed;
+        }
         let ctrl = mods.contains(ModifierType::CONTROL_MASK);
         let shift = mods.contains(ModifierType::SHIFT_MASK);
 

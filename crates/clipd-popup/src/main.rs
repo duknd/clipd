@@ -9,7 +9,7 @@ mod list_model;
 mod popup;
 mod popup_keys;
 mod row;
-mod settings_popover;
+mod settings_panel;
 mod thumb_cache;
 mod ui_helpers;
 

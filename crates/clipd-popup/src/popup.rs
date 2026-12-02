@@ -11,8 +11,8 @@ use clipd_core::{AppPaths, Config, StoreReader};
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{
-    Application, ApplicationWindow, Box as GtkBox, ListItem, ListView, MenuButton, Orientation,
-    PolicyType, ScrolledWindow, SearchEntry, SignalListItemFactory, SingleSelection, ToggleButton,
+    Application, ApplicationWindow, Box as GtkBox, ListItem, ListView, Orientation, PolicyType,
+    ScrolledWindow, SearchEntry, SignalListItemFactory, SingleSelection, Stack, ToggleButton,
 };
 
 use super::clip_object::ClipObject;
@@ -21,8 +21,11 @@ use super::layer::try_configure_layer_shell;
 use super::list_model::{ClipListModel, ListTab};
 use super::popup_keys::{attach_key_controller, OnSelectCallback};
 use super::row::{bind_row_widget, build_row_widget};
-use super::settings_popover::build_settings_popover;
+use super::settings_panel::build_settings_panel;
 use super::thumb_cache::{ThumbCache, THUMB_CACHE_CAPACITY};
+
+const PAGE_LIST: &str = "list";
+const PAGE_SETTINGS: &str = "settings";
 
 /// Build and present the clipboard popup window, closing the application on dismissal.
 pub fn present_popup(
@@ -73,11 +76,9 @@ pub fn present_popup(
         })
     };
 
-    let settings_btn = MenuButton::new();
+    let settings_btn = ToggleButton::new();
     settings_btn.set_icon_name("emblem-system-symbolic");
     settings_btn.set_tooltip_text(Some("Cài đặt"));
-    let popover = build_settings_popover(config, reload_cb.clone());
-    settings_btn.set_popover(Some(&popover));
 
     header.append(&search_entry);
     header.append(&settings_btn);
@@ -142,9 +143,41 @@ pub fn present_popup(
         });
     }
 
+    // The settings page takes the place of the tabs and the list while the gear is on.
+    let list_page = GtkBox::new(Orientation::Vertical, 0);
+    list_page.append(&tabs);
+    list_page.append(&scroller);
+    let on_cleared: Rc<dyn Fn()> = {
+        let reload_cb = reload_cb.clone();
+        let settings_btn = settings_btn.downgrade();
+        Rc::new(move || {
+            reload_cb();
+            if let Some(btn) = settings_btn.upgrade() {
+                btn.set_active(false);
+            }
+        })
+    };
+    let pages = Stack::new();
+    pages.add_named(&list_page, Some(PAGE_LIST));
+    pages.add_named(
+        &build_settings_panel(config, on_cleared),
+        Some(PAGE_SETTINGS),
+    );
+    {
+        let pages = pages.clone();
+        let search_entry = search_entry.clone();
+        settings_btn.connect_toggled(move |btn| {
+            if btn.is_active() {
+                pages.set_visible_child_name(PAGE_SETTINGS);
+            } else {
+                pages.set_visible_child_name(PAGE_LIST);
+                search_entry.grab_focus();
+            }
+        });
+    }
+
     root.append(&header);
-    root.append(&tabs);
-    root.append(&scroller);
+    root.append(&pages);
     window.set_child(Some(&root));
 
     let t_widgets = t0.elapsed();
@@ -243,6 +276,7 @@ pub fn present_popup(
         &reload_cb,
         &tab_history,
         &tab_pinned,
+        &settings_btn,
     );
 
     // Exit immediately when popup loses focus after having been active
