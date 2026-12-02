@@ -11,6 +11,8 @@ mod popup_spawn;
 mod setup;
 mod terminal_match;
 mod toggle_remote;
+mod tray;
+mod tray_menu;
 
 use std::env;
 use std::process::ExitCode;

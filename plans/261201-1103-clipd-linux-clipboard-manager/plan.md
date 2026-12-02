@@ -26,6 +26,7 @@ Brainstorm: [brainstorm-261201-1103-clipd-linux-clipboard-manager-report.md](../
 - **D5 [đổi spec]:** Khi clipboard có cả text và ảnh, ưu tiên đọc text (`UTF8_STRING` / `text/plain;charset=utf-8` > `image/png`).
 - **D6:** Extension GNOME dùng chung 2 UUID system-wide (`clipd-legacy@duknd.github.io` 42–44, `clipd@duknd.github.io` 45–51).
 - **D7 [đổi spec]:** Tách 2 tiến trình `clipd` (daemon `gio::Application`, không link GTK4) và `clipd-popup` (GTK4 UI bật khi cần, thoát ngay khi ẩn, mặc định `GSK_RENDERER=cairo` nếu chưa đặt).
+- **D8 [thêm scope]:** Tray icon. GNOME: nút top bar trong extension clipd. KDE / Sway / Hyprland / X11: daemon export StatusNotifierItem + `com.canonical.dbusmenu` qua gio, không thêm thư viện; tự tắt khi extension GNOME đang chạy. Menu: Mở lịch sử · Xoá lịch sử (submenu xác nhận, giữ pin) · Thoát clipd. Click trái mở menu.
 
 ## Phases
 | Phase | Name | Status |

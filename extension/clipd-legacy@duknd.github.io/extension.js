@@ -4,6 +4,7 @@
 const { Clutter, Gio, GLib, Meta, Shell } = imports.gi;
 const Main = imports.ui.main;
 const ExtensionUtils = imports.misc.extensionUtils;
+const { ClipdIndicator } = ExtensionUtils.getCurrentExtension().imports.indicator;
 
 const BUS_NAME = 'io.github.duknd.Clipd.Shell';
 const OBJ_PATH = '/io/github/duknd/Clipd/Shell';
@@ -57,6 +58,7 @@ class ClipdBridgeExtension {
         this._settings = null;
         this._keybindingActive = false;
         this._vkbd = null;
+        this._indicator = null;
     }
 
     enable() {
@@ -104,10 +106,20 @@ class ClipdBridgeExtension {
                 (_display, _window, binding) => this._onToggleShortcut(binding)
             );
             this._keybindingActive = true;
+
+            this._indicator = new ClipdIndicator(
+                () => this._onToggleShortcut(null),
+                arg => this._runClipd(arg)
+            );
+            Main.panel.addToStatusArea('clipd', this._indicator);
         }
     }
 
     disable() {
+        if (this._indicator) {
+            this._indicator.destroy();
+            this._indicator = null;
+        }
         if (this._keybindingActive) {
             Main.wm.removeKeybinding('toggle-shortcut');
             this._keybindingActive = false;
@@ -143,6 +155,14 @@ class ClipdBridgeExtension {
             return false;
         }
         return true;
+    }
+
+    _runClipd(arg) {
+        try {
+            Gio.Subprocess.new(['clipd', arg], Gio.SubprocessFlags.NONE);
+        } catch (e) {
+            logError(e, `clipd: failed to run ${arg}`);
+        }
     }
 
     _onToggleShortcut(binding) {

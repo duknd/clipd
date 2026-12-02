@@ -209,6 +209,7 @@ impl AppRuntime {
 
         let popup = PopupManager::new();
         register_actions(app, &backend, &reader, &writer, &config, &paths, &popup);
+        crate::tray::start(app);
 
         let _hold = app.hold();
         Ok(Self {

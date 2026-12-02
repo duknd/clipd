@@ -10,6 +10,8 @@ import Shell from 'gi://Shell';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import { ClipdIndicator } from './indicator.js';
+
 const BUS_NAME = 'io.github.duknd.Clipd.Shell';
 const OBJ_PATH = '/io/github/duknd/Clipd/Shell';
 const DAEMON_NAME = 'io.github.duknd.Clipd';
@@ -61,6 +63,7 @@ export default class ClipdBridgeExtension extends Extension {
         this._lastSetMonoUs = 0;
         this._keybindingActive = false;
         this._vkbd = null;
+        this._indicator = null;
         this._settings = this.getSettings('org.gnome.shell.extensions.clipd');
 
         this._daemonWatchId = Gio.bus_watch_name(
@@ -106,10 +109,20 @@ export default class ClipdBridgeExtension extends Extension {
                 (_display, _window, binding) => this._onToggleShortcut(binding)
             );
             this._keybindingActive = true;
+
+            this._indicator = new ClipdIndicator(
+                () => this._onToggleShortcut(null),
+                arg => this._runClipd(arg)
+            );
+            Main.panel.addToStatusArea('clipd', this._indicator);
         }
     }
 
     disable() {
+        if (this._indicator) {
+            this._indicator.destroy();
+            this._indicator = null;
+        }
         if (this._keybindingActive) {
             Main.wm.removeKeybinding('toggle-shortcut');
             this._keybindingActive = false;
@@ -145,6 +158,14 @@ export default class ClipdBridgeExtension extends Extension {
             return false;
         }
         return true;
+    }
+
+    _runClipd(arg) {
+        try {
+            Gio.Subprocess.new(['clipd', arg], Gio.SubprocessFlags.NONE);
+        } catch (e) {
+            console.error(`clipd: failed to run ${arg}`, e);
+        }
     }
 
     _onToggleShortcut(binding) {

@@ -26,6 +26,7 @@ package() {
   install -Dm644 "data/io.github.duknd.Clipd.service" "$pkgdir/usr/share/dbus-1/services/io.github.duknd.Clipd.service"
   install -Dm644 "data/clipd-autostart.desktop" "$pkgdir/etc/xdg/autostart/clipd-autostart.desktop"
   install -Dm644 "data/icons/io.github.duknd.Clipd.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.duknd.Clipd.svg"
+  install -Dm644 "data/icons/io.github.duknd.Clipd-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/io.github.duknd.Clipd-symbolic.svg"
 
   install -d "$pkgdir/usr/share/gnome-shell/extensions/clipd-legacy@duknd.github.io"
   install -Dm644 extension/clipd-legacy@duknd.github.io/* "$pkgdir/usr/share/gnome-shell/extensions/clipd-legacy@duknd.github.io/"

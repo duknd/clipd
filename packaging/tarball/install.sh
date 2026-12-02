@@ -42,6 +42,7 @@ sed "s|/usr/bin/clipd|${PREFIX}/bin/clipd|g" "${ROOT_DIR}/data/io.github.duknd.C
 sed "s|/usr/bin/clipd|${PREFIX}/bin/clipd|g" "${ROOT_DIR}/data/io.github.duknd.Clipd.service" \
   | install -Dm644 /dev/stdin "${PREFIX}/share/dbus-1/services/io.github.duknd.Clipd.service"
 install -Dm644 "${ROOT_DIR}/data/icons/io.github.duknd.Clipd.svg" "${PREFIX}/share/icons/hicolor/scalable/apps/io.github.duknd.Clipd.svg"
+install -Dm644 "${ROOT_DIR}/data/icons/io.github.duknd.Clipd-symbolic.svg" "${PREFIX}/share/icons/hicolor/symbolic/apps/io.github.duknd.Clipd-symbolic.svg"
 
 if [[ "${PREFIX}" == "/usr" || "${PREFIX}" == "/usr/local" ]]; then
   install -Dm644 "${ROOT_DIR}/data/clipd-autostart.desktop" "/etc/xdg/autostart/clipd-autostart.desktop"
