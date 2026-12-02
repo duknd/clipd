@@ -14,7 +14,9 @@
 set -euo pipefail
 
 REPO="duknd/clipd"
+APP_ID="io.github.duknd.Clipd"
 TARBALL_UNINSTALLER="/usr/local/share/clipd/uninstall.sh"
+GNOME_EXTENSION_DIR="/usr/share/gnome-shell/extensions"
 TMP_DIR=""
 SUDO=""
 
@@ -112,6 +114,60 @@ install_tarball() {
   fi
 }
 
+# Digest of the installed GNOME extension files, to tell whether an install changed them.
+extension_digest() {
+  { cat "${GNOME_EXTENSION_DIR}"/clipd*@duknd.github.io/* 2>/dev/null || true; } | sha256sum | cut -d' ' -f1
+}
+
+# True when the running GNOME Shell has one of the clipd extensions enabled (state 1).
+gnome_extension_active() {
+  local uuid info
+  for uuid in clipd@duknd.github.io clipd-legacy@duknd.github.io; do
+    info="$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+      --method org.gnome.Shell.Extensions.GetExtensionInfo "${uuid}" 2>/dev/null)" || continue
+    [[ "${info}" == *"'state': <1.0>"* ]] && return 0
+  done
+  return 1
+}
+
+dbus_call() {
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method "org.freedesktop.DBus.$1" "${@:2}"
+}
+
+# Replaces a running daemon with the installed binary. D-Bus activation starts it with
+# the session's environment instead of this terminal's.
+restart_daemon() {
+  if ! has gdbus || ! dbus_call GetId >/dev/null 2>&1; then
+    say "Installed. clipd starts at your next login."
+    return
+  fi
+  clipd --quit || true
+  local _
+  for _ in $(seq 1 50); do
+    dbus_call NameHasOwner "${APP_ID}" 2>/dev/null | grep -q true || break
+    sleep 0.1
+  done
+  if dbus_call StartServiceByName "${APP_ID}" 0 >/dev/null 2>&1; then
+    say "Installed. clipd is running the new version; no need to log out."
+  else
+    say "Installed. clipd starts at your next login."
+  fi
+}
+
+# GNOME Shell loads extension code only at login, so only a new or changed extension
+# needs one; every other install just restarts the daemon.
+finish_for_user() {
+  local digest_before="$1"
+  clipd --setup
+  if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] &&
+    { [[ "$(extension_digest)" != "${digest_before}" ]] || ! gnome_extension_active; }; then
+    say "Installed. Log out and back in once so GNOME Shell loads the updated clipd extension."
+    return
+  fi
+  restart_daemon
+}
+
 do_install() {
   [[ "$(uname -m)" == "x86_64" ]] || die "releases are built for x86_64 only (this is $(uname -m)); build from source instead"
   has curl || die "curl is required"
@@ -125,6 +181,8 @@ do_install() {
   # apt reads local packages as the _apt user, which cannot enter a 0700 directory.
   chmod 755 "${TMP_DIR}"
   say "Installing clipd ${version}"
+  local digest_before
+  digest_before="$(extension_digest)"
   curl -fsSL --retry 3 -o "${TMP_DIR}/SHA256SUMS" "${BASE_URL}/SHA256SUMS" ||
     die "could not download SHA256SUMS for clipd ${version}"
 
@@ -139,8 +197,7 @@ do_install() {
   if [[ "${EUID}" -eq 0 ]]; then
     say "Installed. Run 'clipd --setup' as your desktop user (not root) to finish."
   else
-    clipd --setup
-    say "Installed. clipd starts with your next login (log out and back in after an upgrade)."
+    finish_for_user "${digest_before}"
   fi
 }
 

@@ -8,7 +8,8 @@ curl -fsSL https://raw.githubusercontent.com/duknd/clipd/master/scripts/install.
 The script (`scripts/install.sh`, x86_64 only):
 - downloads the latest release from GitHub Releases and checks it against `SHA256SUMS`;
 - installs the `-layershell.deb` when apt can satisfy it (Ubuntu 26.04+), otherwise the `-jammy.deb` on Debian/Ubuntu, the `.rpm` with dnf, and the portable tarball elsewhere;
-- uses `sudo` only for the package install, then runs `clipd --setup` as you.
+- uses `sudo` only for the package install, then runs `clipd --setup` as you;
+- restarts the clipd daemon, so upgrades take effect at once. It asks you to log out and back in only on GNOME when the clipd Shell extension is new or changed, because GNOME Shell loads extension code at login.
 
 Pin a version with `CLIPD_VERSION=0.1.0`:
 ```bash
