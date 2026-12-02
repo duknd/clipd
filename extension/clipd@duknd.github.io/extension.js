@@ -177,7 +177,8 @@ export default class ClipdBridgeExtension extends Extension {
             return;
         }
         try {
-            const ts = binding ? binding.get_timestamp() : global.get_current_time();
+            // MetaKeyBinding.get_timestamp() only exists in newer Mutter (not GNOME 42).
+            const ts = binding?.get_timestamp?.() ?? global.get_current_time();
             const ctx = global.create_app_launch_context(ts, -1);
             const appInfo = Gio.AppInfo.create_from_commandline(
                 'clipd --toggle',
@@ -319,7 +320,6 @@ export default class ClipdBridgeExtension extends Extension {
             return;
         }
 
-        Main.activateWindow(targetWin);
         let focusId = 0;
         let timeoutId = 0;
         const cleanup = () => {
@@ -332,21 +332,34 @@ export default class ClipdBridgeExtension extends Extension {
                 timeoutId = 0;
             }
         };
-
-        focusId = global.display.connect('notify::focus-window', () => {
-            if (global.display.get_focus_window() === targetWin) {
-                cleanup();
-                finishPaste();
-            }
-        });
-        timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FOCUS_TIMEOUT_MS, () => {
+        let pasted = false;
+        const pasteIfFocused = () => {
+            if (pasted)
+                return true;
+            if (global.display.get_focus_window() !== targetWin)
+                return false;
+            pasted = true;
             cleanup();
-            invocation.return_dbus_error(
-                'io.github.duknd.Clipd.Error.TargetMismatch',
-                'Focus did not return to target window'
-            );
+            finishPaste();
+            return true;
+        };
+
+        // Listen before activating: on Wayland the focus change, and its notify, can
+        // happen synchronously inside activateWindow().
+        focusId = global.display.connect('notify::focus-window', pasteIfFocused);
+        timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FOCUS_TIMEOUT_MS, () => {
+            timeoutId = 0;
+            if (!pasteIfFocused()) {
+                cleanup();
+                invocation.return_dbus_error(
+                    'io.github.duknd.Clipd.Error.TargetMismatch',
+                    'Focus did not return to target window'
+                );
+            }
             return GLib.SOURCE_REMOVE;
         });
+        Main.activateWindow(targetWin);
+        pasteIfFocused();
     }
 
     _emitPasteKey(key) {
