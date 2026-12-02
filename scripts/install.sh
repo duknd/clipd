@@ -64,6 +64,8 @@ asset_matching() {
 }
 
 # Downloads release asset $1 into TMP_DIR, checks it against SHA256SUMS, prints its path.
+# Callers must assign the result to a variable: a failing $(fetch) used directly as a
+# command argument would not stop the script under set -e.
 fetch() {
   local name="$1"
   [[ -n "${name}" ]] || die "this release has no package for this system"
@@ -79,20 +81,25 @@ install_deb() {
   say "Updating the apt package lists"
   ${SUDO} apt-get update -qq
   # The layer-shell build targets Ubuntu 26.04+; use it only where apt can satisfy it.
-  if apt-cache show libgtk4-layer-shell0 >/dev/null 2>&1; then
-    local layershell
-    layershell="$(fetch "$(asset_matching '^clipd_.*_amd64-layershell\.deb$')")"
+  local layershell
+  layershell="$(asset_matching '^clipd_.*_amd64-layershell\.deb$')"
+  if [[ -n "${layershell}" ]] && apt-cache show libgtk4-layer-shell0 >/dev/null 2>&1; then
+    layershell="$(fetch "${layershell}")"
     if apt-get install -s "${layershell}" >/dev/null 2>&1; then
       ${SUDO} apt-get install -y "${layershell}"
       return
     fi
     say "The layer-shell build does not fit this system; using the Ubuntu 22.04 build"
   fi
-  ${SUDO} apt-get install -y "$(fetch "$(asset_matching '^clipd_.*_amd64-jammy\.deb$')")"
+  local jammy
+  jammy="$(fetch "$(asset_matching '^clipd_.*_amd64-jammy\.deb$')")"
+  ${SUDO} apt-get install -y "${jammy}"
 }
 
 install_rpm() {
-  ${SUDO} dnf install -y "$(fetch "$(asset_matching '^clipd-.*\.x86_64\.rpm$')")"
+  local rpm
+  rpm="$(fetch "$(asset_matching '^clipd-.*\.x86_64\.rpm$')")"
+  ${SUDO} dnf install -y "${rpm}"
 }
 
 install_tarball() {
