@@ -25,7 +25,7 @@ fi
 
 popup_needed="$(readelf -d "${BIN_DIR}/clipd-popup" | grep NEEDED)"
 echo "${popup_needed}"
-line_of() { grep -n "$1" <<<"${popup_needed}" | head -n1 | cut -d: -f1; }
+line_of() { grep -n "$1" <<<"${popup_needed}" | head -n1 | cut -d: -f1 || true; }
 ls_line="$(line_of 'libgtk4-layer-shell')"
 gtk_line="$(line_of 'libgtk-4\.so')"
 wl_line="$(line_of 'libwayland-client')"
