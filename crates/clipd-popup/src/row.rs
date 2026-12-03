@@ -8,11 +8,18 @@ use std::rc::Rc;
 
 use clipd_core::{unix_now, ItemKind, ItemSummary};
 use gtk4::prelude::*;
-use gtk4::{Align, Box as GtkBox, Button, Label, ListItem, Orientation, Picture};
+use gtk4::{
+    Align, Box as GtkBox, Button, Label, ListItem, Orientation, Overflow, Overlay, Picture,
+};
 
 use super::clip_object::ClipObject;
 use super::thumb_cache::ThumbCache;
 use super::ui_helpers::format_relative_time;
+
+/// Fixed thumbnail slot: wide or tall images are scaled down to fit inside it, so a
+/// panorama cannot push the text column aside and every image row lines up.
+const THUMB_SLOT_WIDTH: i32 = 96;
+const THUMB_SLOT_HEIGHT: i32 = 48;
 
 /// What a row button asks for; the keyboard shortcuts run the same actions.
 #[derive(Debug, Clone, Copy)]
@@ -29,11 +36,18 @@ pub fn build_row_widget(item: &ListItem, on_action: &RowActionCallback) -> GtkBo
     let root = GtkBox::new(Orientation::Horizontal, 10);
     root.add_css_class("c-row");
 
+    // The picture is an overlay child: an overlay is measured by its main child only (none
+    // here, so just the size request), and the picture is stretched to the slot and draws
+    // the image aspect-fitted inside it. A plain box would grow to the picture's width.
     let thumb = Picture::new();
-    thumb.set_size_request(48, 48);
     thumb.set_can_shrink(true);
-    thumb.add_css_class("c-thumb");
-    thumb.set_visible(false);
+    let thumb_slot = Overlay::new();
+    thumb_slot.set_size_request(THUMB_SLOT_WIDTH, THUMB_SLOT_HEIGHT);
+    thumb_slot.set_valign(Align::Center);
+    thumb_slot.set_overflow(Overflow::Hidden);
+    thumb_slot.add_css_class("c-thumb");
+    thumb_slot.add_overlay(&thumb);
+    thumb_slot.set_visible(false);
 
     let text_col = GtkBox::new(Orientation::Vertical, 2);
     text_col.set_hexpand(true);
@@ -44,6 +58,9 @@ pub fn build_row_widget(item: &ListItem, on_action: &RowActionCallback) -> GtkBo
     preview.set_max_width_chars(44);
     preview.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     preview.set_wrap(true);
+    // A URL or token has no spaces; word-only wrapping would make the whole string the
+    // row's minimum width and stretch the popup across the screen.
+    preview.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     preview.add_css_class("c-row-preview");
 
     let meta = Label::new(None);
@@ -65,7 +82,7 @@ pub fn build_row_widget(item: &ListItem, on_action: &RowActionCallback) -> GtkBo
     delete_btn.set_tooltip_text(Some("Xoá"));
     actions.append(&delete_btn);
 
-    root.append(&thumb);
+    root.append(&thumb_slot);
     root.append(&text_col);
     root.append(&actions);
     root
@@ -104,10 +121,13 @@ pub fn bind_row_widget(
     thumb_cache: &Rc<RefCell<ThumbCache>>,
 ) {
     let summary = obj.summary();
-    let Some(thumb) = root.first_child().and_downcast::<Picture>() else {
+    let Some(thumb_slot) = root.first_child().and_downcast::<Overlay>() else {
         return;
     };
-    let Some(text_col) = thumb.next_sibling().and_downcast::<GtkBox>() else {
+    let Some(thumb) = thumb_slot.first_child().and_downcast::<Picture>() else {
+        return;
+    };
+    let Some(text_col) = thumb_slot.next_sibling().and_downcast::<GtkBox>() else {
         return;
     };
     let Some(pin_btn) = text_col
@@ -134,13 +154,14 @@ pub fn bind_row_widget(
         pin_btn.remove_css_class("is-pinned");
     }
 
-    if summary.kind == ItemKind::Image {
-        if let Some(rel_thumb) = &summary.thumb_path {
-            thumb_cache
-                .borrow_mut()
-                .bind_or_load(data_dir, rel_thumb, &thumb);
-            return;
-        }
+    // The slot stays up while the thumbnail loads, so the row does not jump.
+    let rel_thumb = summary
+        .thumb_path
+        .as_deref()
+        .filter(|_| summary.kind == ItemKind::Image);
+    thumb_slot.set_visible(rel_thumb.is_some());
+    match rel_thumb {
+        Some(rel) => thumb_cache.borrow_mut().bind_or_load(data_dir, rel, &thumb),
+        None => thumb_cache.borrow_mut().clear_binding(&thumb),
     }
-    thumb_cache.borrow_mut().clear_binding(&thumb);
 }
