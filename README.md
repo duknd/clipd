@@ -31,7 +31,9 @@ This restores your shortcuts and GNOME extension list (`clipd --unsetup`), then 
 - `Ctrl+P`: Pin / bỏ pin mục đang chọn
 - `Delete` (khi ô tìm kiếm trống) hoặc `Shift+Delete`: Xoá vĩnh viễn mục đang chọn
 - `Ctrl+Tab`: Chuyển tab Lịch sử / Đã pin
-- `Esc`: Ẩn popup
+- `Esc`: Ẩn popup (đang ở trang cài đặt thì quay về danh sách)
+
+Mỗi dòng còn có nút pin và nút xoá, hiện khi rê chuột hoặc khi dòng đang được chọn. Nút ⚙ mở trang cài đặt (TTL, phím dán, xoá tất cả).
 
 ## Building from Source
 Requires `libgtk-4-dev`, `pkg-config`, and Rust (`cargo`):

@@ -59,8 +59,23 @@ window.c-popup {
     opacity: 0.65;
 }
 
-.c-pin-badge {
-    opacity: 0.85;
+.c-row-action {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    opacity: 0;
+}
+
+/* Row buttons show on the row under the pointer or the keyboard selection. The pin
+ * button of a pinned row stays fully visible, which is how a pinned row looks. */
+listview > row:hover .c-row-action,
+listview > row:selected .c-row-action {
+    opacity: 0.6;
+}
+
+listview > row .c-row-action.is-pinned,
+listview > row .c-row-action:hover {
+    opacity: 1;
 }
 
 .c-thumb {

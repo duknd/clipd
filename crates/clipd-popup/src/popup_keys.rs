@@ -15,8 +15,8 @@ use gtk4::{
 };
 
 use super::clip_object::ClipObject;
-use super::daemon_client;
 use super::list_model::ClipListModel;
+use super::row::{RowAction, RowActionCallback};
 use super::ui_helpers::should_delete_item;
 
 pub type OnSelectCallback = Rc<dyn Fn(ItemSummary, bool)>;
@@ -30,7 +30,7 @@ pub fn attach_key_controller(
     reader: &Rc<StoreReader>,
     selection: &SingleSelection,
     on_select: &OnSelectCallback,
-    reload_cb: &Rc<dyn Fn()>,
+    on_row_action: &RowActionCallback,
     tab_history: &ToggleButton,
     tab_pinned: &ToggleButton,
     settings_btn: &ToggleButton,
@@ -45,7 +45,7 @@ pub fn attach_key_controller(
     let reader = reader.clone();
     let selection = selection.clone();
     let on_select = on_select.clone();
-    let reload_cb = reload_cb.clone();
+    let on_row_action = on_row_action.clone();
     let tab_history = tab_history.clone();
     let tab_pinned = tab_pinned.clone();
     let settings_btn = settings_btn.clone();
@@ -99,9 +99,7 @@ pub fn attach_key_controller(
             }
             Key::p | Key::P if ctrl => {
                 if let Some(obj) = selection.selected_item().and_downcast::<ClipObject>() {
-                    let summary = obj.summary();
-                    daemon_client::pin(summary.id, !summary.pinned);
-                    reload_cb();
+                    on_row_action(obj.summary(), RowAction::TogglePin);
                 }
                 glib::Propagation::Stop
             }
@@ -110,9 +108,7 @@ pub fn attach_key_controller(
                     return glib::Propagation::Proceed;
                 }
                 if let Some(obj) = selection.selected_item().and_downcast::<ClipObject>() {
-                    let summary = obj.summary();
-                    daemon_client::delete(summary.id);
-                    reload_cb();
+                    on_row_action(obj.summary(), RowAction::Delete);
                 }
                 glib::Propagation::Stop
             }

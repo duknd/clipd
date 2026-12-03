@@ -20,7 +20,7 @@ use super::daemon_client;
 use super::layer::try_configure_layer_shell;
 use super::list_model::{ClipListModel, ListTab};
 use super::popup_keys::{attach_key_controller, OnSelectCallback};
-use super::row::{bind_row_widget, build_row_widget};
+use super::row::{bind_row_widget, build_row_widget, RowAction, RowActionCallback};
 use super::settings_panel::build_settings_panel;
 use super::thumb_cache::{ThumbCache, THUMB_CACHE_CAPACITY};
 
@@ -76,6 +76,20 @@ pub fn present_popup(
         })
     };
 
+    let on_row_action: RowActionCallback = {
+        let model = model.clone();
+        Rc::new(move |summary, action| match action {
+            RowAction::TogglePin => {
+                daemon_client::pin(summary.id, !summary.pinned);
+                model.borrow_mut().set_pinned(summary.id, !summary.pinned);
+            }
+            RowAction::Delete => {
+                daemon_client::delete(summary.id);
+                model.borrow_mut().remove(summary.id);
+            }
+        })
+    };
+
     let settings_btn = ToggleButton::new();
     settings_btn.set_icon_name("emblem-system-symbolic");
     settings_btn.set_tooltip_text(Some("Cài đặt"));
@@ -98,12 +112,15 @@ pub fn present_popup(
     // ListView
     let thumb_cache = ThumbCache::spawn(THUMB_CACHE_CAPACITY);
     let factory = SignalListItemFactory::new();
-    factory.connect_setup(|_, list_item| {
-        let Some(item) = list_item.downcast_ref::<ListItem>() else {
-            return;
-        };
-        item.set_child(Some(&build_row_widget()));
-    });
+    {
+        let on_row_action = on_row_action.clone();
+        factory.connect_setup(move |_, list_item| {
+            let Some(item) = list_item.downcast_ref::<ListItem>() else {
+                return;
+            };
+            item.set_child(Some(&build_row_widget(item, &on_row_action)));
+        });
+    }
     {
         let data_dir = paths.data_dir.clone();
         let thumb_cache = thumb_cache.clone();
@@ -273,7 +290,7 @@ pub fn present_popup(
         &reader,
         &selection,
         &on_select,
-        &reload_cb,
+        &on_row_action,
         &tab_history,
         &tab_pinned,
         &settings_btn,

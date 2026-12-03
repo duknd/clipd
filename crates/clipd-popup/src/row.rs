@@ -6,16 +6,26 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use clipd_core::{unix_now, ItemKind};
+use clipd_core::{unix_now, ItemKind, ItemSummary};
 use gtk4::prelude::*;
-use gtk4::{Align, Box as GtkBox, Image, Label, Orientation, Picture};
+use gtk4::{Align, Box as GtkBox, Button, Label, ListItem, Orientation, Picture};
 
 use super::clip_object::ClipObject;
 use super::thumb_cache::ThumbCache;
 use super::ui_helpers::format_relative_time;
 
-/// Construct a reusable row widget tree for `SignalListItemFactory::setup`.
-pub fn build_row_widget() -> GtkBox {
+/// What a row button asks for; the keyboard shortcuts run the same actions.
+#[derive(Debug, Clone, Copy)]
+pub enum RowAction {
+    TogglePin,
+    Delete,
+}
+
+pub type RowActionCallback = Rc<dyn Fn(ItemSummary, RowAction)>;
+
+/// Construct a reusable row widget tree for `SignalListItemFactory::setup`. Its buttons
+/// act on whichever clip `item` holds when they are clicked.
+pub fn build_row_widget(item: &ListItem, on_action: &RowActionCallback) -> GtkBox {
     let root = GtkBox::new(Orientation::Horizontal, 10);
     root.add_css_class("c-row");
 
@@ -43,15 +53,47 @@ pub fn build_row_widget() -> GtkBox {
     text_col.append(&preview);
     text_col.append(&meta);
 
-    let pin_icon = Image::from_icon_name("view-pin-symbolic");
-    pin_icon.set_valign(Align::Center);
-    pin_icon.add_css_class("c-pin-badge");
-    pin_icon.set_visible(false);
+    let actions = GtkBox::new(Orientation::Horizontal, 2);
+    actions.set_valign(Align::Center);
+    actions.append(&action_button(
+        "view-pin-symbolic",
+        item,
+        on_action,
+        RowAction::TogglePin,
+    ));
+    let delete_btn = action_button("user-trash-symbolic", item, on_action, RowAction::Delete);
+    delete_btn.set_tooltip_text(Some("Xoá"));
+    actions.append(&delete_btn);
 
     root.append(&thumb);
     root.append(&text_col);
-    root.append(&pin_icon);
+    root.append(&actions);
     root
+}
+
+fn action_button(
+    icon: &str,
+    item: &ListItem,
+    on_action: &RowActionCallback,
+    action: RowAction,
+) -> Button {
+    let btn = Button::from_icon_name(icon);
+    btn.add_css_class("flat");
+    btn.add_css_class("c-row-action");
+    // Clicks must not take the keyboard focus away from the search entry.
+    btn.set_can_focus(false);
+    let item = item.downgrade();
+    let on_action = on_action.clone();
+    btn.connect_clicked(move |_| {
+        let clip = item
+            .upgrade()
+            .and_then(|i| i.item())
+            .and_downcast::<ClipObject>();
+        if let Some(clip) = clip {
+            on_action(clip.summary(), action);
+        }
+    });
+    btn
 }
 
 /// Bind a `ClipObject` onto the widget tree created by `build_row_widget`.
@@ -68,7 +110,11 @@ pub fn bind_row_widget(
     let Some(text_col) = thumb.next_sibling().and_downcast::<GtkBox>() else {
         return;
     };
-    let Some(pin_icon) = text_col.next_sibling().and_downcast::<Image>() else {
+    let Some(pin_btn) = text_col
+        .next_sibling()
+        .and_then(|actions| actions.first_child())
+        .and_downcast::<Button>()
+    else {
         return;
     };
     let Some(preview_lbl) = text_col.first_child().and_downcast::<Label>() else {
@@ -81,7 +127,12 @@ pub fn bind_row_widget(
     preview_lbl.set_text(&summary.preview);
     let rel_time = format_relative_time(summary.last_used_at, unix_now());
     meta_lbl.set_text(&rel_time);
-    pin_icon.set_visible(summary.pinned);
+    pin_btn.set_tooltip_text(Some(if summary.pinned { "Bỏ pin" } else { "Pin" }));
+    if summary.pinned {
+        pin_btn.add_css_class("is-pinned");
+    } else {
+        pin_btn.remove_css_class("is-pinned");
+    }
 
     if summary.kind == ItemKind::Image {
         if let Some(rel_thumb) = &summary.thumb_path {

@@ -81,6 +81,42 @@ impl ClipListModel {
         self.store.splice(self.store.n_items(), 0, &objects);
     }
 
+    /// Show a pin change on the loaded rows. The store is not read again because the
+    /// daemon writes the change after the D-Bus call has returned. Unpinned rows leave
+    /// the pinned tab.
+    pub fn set_pinned(&mut self, id: i64, pinned: bool) {
+        let Some((pos, obj)) = self.find(id) else {
+            return;
+        };
+        if self.tab == ListTab::Pinned && !pinned {
+            self.remove_at(pos);
+            return;
+        }
+        let mut summary = obj.summary();
+        summary.pinned = pinned;
+        self.store.splice(pos, 1, &[ClipObject::new(summary)]);
+    }
+
+    /// Drop a deleted row (see `set_pinned` for why the store is not read again).
+    pub fn remove(&mut self, id: i64) {
+        if let Some((pos, _)) = self.find(id) {
+            self.remove_at(pos);
+        }
+    }
+
+    fn remove_at(&mut self, pos: u32) {
+        self.store.remove(pos);
+        // The row left the query result too, so the next page starts one row earlier.
+        self.offset = self.offset.saturating_sub(1);
+    }
+
+    fn find(&self, id: i64) -> Option<(u32, ClipObject)> {
+        (0..self.store.n_items()).find_map(|pos| {
+            let obj = self.store.item(pos).and_downcast::<ClipObject>()?;
+            (obj.id() == id).then_some((pos, obj))
+        })
+    }
+
     fn fetch_page(&self, reader: &StoreReader, offset: usize) -> Vec<ItemSummary> {
         let trimmed = self.query.trim();
         let res = match (self.tab, trimmed.is_empty()) {

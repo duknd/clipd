@@ -36,6 +36,15 @@ impl ClipObject {
         obj
     }
 
+    pub fn id(&self) -> i64 {
+        self.imp()
+            .summary
+            .borrow()
+            .as_ref()
+            .expect("ClipObject initialized with ItemSummary")
+            .id
+    }
+
     pub fn summary(&self) -> ItemSummary {
         self.imp()
             .summary
