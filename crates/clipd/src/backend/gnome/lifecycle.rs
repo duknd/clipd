@@ -49,7 +49,6 @@ pub fn watch_extension_lifecycle(
     let appeared_timer = missing_timer.clone();
 
     let vanished_slot = proxy_slot;
-    let vanished_tx = events_tx;
 
     let watch_id = gio::bus_watch_name(
         gio::BusType::Session,
@@ -79,12 +78,11 @@ pub fn watch_extension_lifecycle(
                 }
             });
         },
+        // The shell drops the extension while the screen is locked and brings it back on
+        // unlock, so a vanish is routine: log it, no desktop notification.
         move |_conn, _name| {
             *vanished_slot.borrow_mut() = None;
-            let _ = vanished_tx.try_send(BackendEvent::Unavailable(
-                "GNOME Shell extension tạm ngưng".into(),
-            ));
-            schedule_missing_warning();
+            info!("GNOME extension bridge gone (screen lock or shell restart)");
         },
     );
     Box::new(move || gio::bus_unwatch_name(watch_id))
