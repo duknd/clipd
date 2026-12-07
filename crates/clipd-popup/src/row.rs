@@ -24,6 +24,8 @@ const THUMB_SLOT_HEIGHT: i32 = 48;
 /// What a row button asks for; the keyboard shortcuts run the same actions.
 #[derive(Debug, Clone, Copy)]
 pub enum RowAction {
+    /// Copy only, without pasting into the previous window.
+    Copy,
     TogglePin,
     Delete,
 }
@@ -72,6 +74,9 @@ pub fn build_row_widget(item: &ListItem, on_action: &RowActionCallback) -> GtkBo
 
     let actions = GtkBox::new(Orientation::Horizontal, 2);
     actions.set_valign(Align::Center);
+    let copy_btn = action_button("edit-copy-symbolic", item, on_action, RowAction::Copy);
+    copy_btn.set_tooltip_text(Some("Copy (không dán)"));
+    actions.append(&copy_btn);
     actions.append(&action_button(
         "view-pin-symbolic",
         item,
@@ -133,6 +138,7 @@ pub fn bind_row_widget(
     let Some(pin_btn) = text_col
         .next_sibling()
         .and_then(|actions| actions.first_child())
+        .and_then(|copy_btn| copy_btn.next_sibling())
         .and_downcast::<Button>()
     else {
         return;

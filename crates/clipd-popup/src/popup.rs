@@ -78,7 +78,15 @@ pub fn present_popup(
 
     let on_row_action: RowActionCallback = {
         let model = model.clone();
+        let window_weak = window.downgrade();
         Rc::new(move |summary, action| match action {
+            // Same as Shift+Enter: copy only, then close the popup.
+            RowAction::Copy => {
+                daemon_client::select(summary.id, false);
+                if let Some(w) = window_weak.upgrade() {
+                    w.close();
+                }
+            }
             RowAction::TogglePin => {
                 daemon_client::pin(summary.id, !summary.pinned);
                 model.borrow_mut().set_pinned(summary.id, !summary.pinned);
